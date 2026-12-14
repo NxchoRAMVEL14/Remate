@@ -1,7 +1,7 @@
 // Remate Fit (v3.11, nutrición en v3.12): la zona de adultos dentro de Remate. Solo la ven mayores de 18 que el entrenador activa
 // (y el entrenador con su propio perfil de jugador). Gym de adultos, comida, peso, medidas y pasos.
 // Lo de cada adulto es suyo: el entrenador lo ve solo si ese adulto activa «Compartir con mi entrenador».
-import { h, ic, toast, confirmSheet, openSheet, fmtDate, todayStr, addDays, plural } from '../util.js';
+import { h, ic, toast, confirmSheet, openSheet, fmtDate, todayStr, addDays, plural, weeklyRule, nextWeekday } from '../util.js';
 import { lazyFig } from '../figura.js';
 import { figFor } from '../content/movimientos.js';
 import { state, add, patch, remove, players, settings, sql311Ready, ls, myPlayer } from '../store.js';
@@ -31,6 +31,7 @@ import { lineChart } from './chart.js';
 import { enterSelf } from './mas.js';
 import { foodTab, recipePage, foodSummary, foodShared } from './fit-comida.js';
 import { shareSheet, shareBtn, packRoutine, unpackRoutine, routineLink, routineText, firstName } from './compartir.js';
+import { calItemSheet } from './sheets-session.js';   // v3.45
 
 // ---------- datos ----------
 export const profOf = (pid) => (state.data.fitProfiles || []).find((r) => r.player_id === pid) || null;
@@ -344,7 +345,8 @@ function routineTab(ctx, me, canEdit) {
       canEdit ? h('div', { class: 'cluster' },
         h('a', { class: 'btn sm', href: '#/fit/editar' }, ic('list-checks', 16), r.custom ? 'Editar días y ejercicios' : 'Personalizar'),
         h('a', { class: 'btn sm', href: '#/fit/registrar/libre' }, ic('plus', 16), 'Sesión libre'),
-        shareBtn(() => fitShare(me))) : null),
+        shareBtn(() => fitShare(me)),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => fitCalSheet(me) }, ic('calendar-plus', 16), 'Agregar al calendario')) : null),   // v3.45
     r.days.map((d) => h('section', { class: 'panel stack gx-day' },
       h('div', { class: 'split' }, h('h3', {}, `${Number.isInteger(d.wd) ? `${WD_NAMES[d.wd]} · ` : ''}Día ${d.key}: ${d.name}`), h('span', { class: 'cluster' }, d.light ? h('span', { class: 'chip info' }, 'Pierna ligera') : null, h('span', { class: 'chip ball' }, `≈ ${d.min} min`))),
       h('p', { class: 'row-sub', style: { margin: 0 } }, d.focus),
@@ -367,6 +369,31 @@ function routineTab(ctx, me, canEdit) {
 const sourcesPanel = () => h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'De dónde sale')),
   h('ul', { class: 'plain' }, FIT_SOURCES.map(([t, u]) => h('li', {}, link(u, t)))),
   h('p', { class: 'row-sub' }, 'Las series, repeticiones y ajustes son propuestas de Remate basadas en estas fuentes. No sustituye a un médico ni a un entrenador certificado; si tienes una lesión o una enfermedad, consulta antes.'));
+
+// ---------- v3.45: tu rutina en el calendario (Google Calendar o archivo para iPhone y Android) ----------
+// Cada día de la rutina se repite cada semana en el día que elijas, hasta que termina tu bloque de 6 semanas.
+const CAL_DEFAULT = { 1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6] };
+export function fitCalDefaults(me) {
+  const { r } = routineOf(me), n = r.days.length;
+  const fixed = r.days.every((d) => Number.isInteger(d.wd)) ? r.days.map((d) => d.wd) : null;
+  return { n, days: fixed || CAL_DEFAULT[n] || CAL_DEFAULT[3], fixed: !!fixed, time: '18:00' };
+}
+export function fitCalEvents(me, days, time, alarm = 60) {
+  const { r, wk } = routineOf(me);
+  const until = wk?.ends && wk.ends > todayStr() ? wk.ends : addDays(todayStr(), 41);
+  const ds = [...days].sort((a, b) => (a || 7) - (b || 7));
+  const base = `${location.origin}${location.pathname}`;
+  return r.days.slice(0, ds.length).map((d, i) => ({ uid: `fit-${me.id}-${d.key}`, short: `Día ${d.key}`, summary: `Gym · día ${d.key}: ${d.name}`,
+    date: nextWeekday(todayStr(), ds[i]), time, minutes: d.min || 60, rrule: weeklyRule([ds[i]], until), alarm,
+    desc: [r.rota ? 'Tu rutina cambia cada semana: abre Remate Fit para ver la de hoy. Esta semana:' : `Tu rutina de Remate Fit (${d.focus || d.name}):`,
+      ...d.items.map((rx) => `• ${fitName(rx.ex)}: ${rxText(rx)}`), '', `Registrar en Remate Fit: ${base}#/fit/registrar/${d.key}`].join('\n') }));
+}
+export function fitCalSheet(me) {
+  const def = fitCalDefaults(me);
+  calItemSheet({ title: 'Mi rutina en el calendario', name: 'Fit', googleEach: true,
+    intro: `Elige qué días vas al gym (${plural(def.n, 'día', 'días')}) y a qué hora. Cada día de tu rutina se repite cada semana, con sus ejercicios en la descripción, hasta que termina tu bloque de 6 semanas; al empezar el siguiente, vuelve a agregarlo.${def.fixed ? ' Ya marqué los días de tu semana.' : ''}`,
+    weekly: { days: def.days, time: def.time, need: def.n }, events: ({ days, time, alarm }) => fitCalEvents(me, days, time, alarm) });
+}
 
 // ---------- compartir o imprimir (v3.17) ----------
 const FIT_WARM = '8 a 10 min: cardio suave, movilidad de tobillo, cadera y espalda, y activación de glúteo y hombro.';

@@ -257,7 +257,8 @@ export function weekPicker(st, need, onChange) {
 }
 // Hoja para agregar uno o varios eventos: archivo .ics (iPhone y Android) y, si es uno solo, Google Calendar.
 // events: lista o función ({ days, time, alarm }) → lista. weekly: { days, time, need } para elegir días y hora.
-export function calItemSheet({ title = 'Agregar al calendario', name, intro, events, weekly = null }) {
+// v3.45: googleEach = un botón de Google Calendar por cada evento (cada uno con su repetición semanal).
+export function calItemSheet({ title = 'Agregar al calendario', name, intro, events, weekly = null, googleEach = false }) {
   const st = { alarm: 60, days: new Set(weekly?.days || []), time: weekly?.time || '18:00' };
   const preview = h('div', { class: 'stack' }), actions = h('div', { class: 'cluster' });
   const get = () => {
@@ -272,7 +273,9 @@ export function calItemSheet({ title = 'Agregar al calendario', name, intro, eve
       : h('p', { class: 'row-sub', style: { margin: 0 } }, weekly ? 'Elige los días para ver cómo queda.' : 'No hay nada que agregar.'));
     actions.replaceChildren(...[
       h('button', { class: 'btn primary', type: 'button', disabled: ev.length ? null : true, onclick: () => { download(fileName(name || title), buildICS(get(), `Remate · ${name || title}`), 'text/calendar;charset=utf-8'); toast('Listo: abre el archivo para agregarlo'); } }, ic('calendar-plus', 18), 'Agregar (archivo .ics)'),
-      ev.length === 1 ? h('a', { class: 'btn', href: googleCalUrl(ev[0]), target: '_blank', rel: 'noopener' }, 'Google Calendar') : null].filter(Boolean));
+      ev.length === 1 ? h('a', { class: 'btn', href: googleCalUrl(ev[0]), target: '_blank', rel: 'noopener' }, 'Google Calendar') : null,
+      ...(googleEach && ev.length > 1 ? sorted.map((e) => h('a', { class: 'btn sm', href: googleCalUrl(e), target: '_blank', rel: 'noopener' }, ic('calendar-plus', 16), `${e.short || e.summary} en Google`)) : [])].filter(Boolean));
+    if (googleEach && ev.length > 1) actions.append(h('p', { class: 'row-sub', style: { margin: 0, flexBasis: '100%' } }, 'Con Google Calendar se agrega uno por uno: toca cada botón y guarda el evento (ya va con su repetición cada semana).'));
   };
   const hasTime = weekly || (Array.isArray(events) ? events.some((e) => e.time) : true);
   const alarmSel = h('select', { onchange: (e) => { st.alarm = Number(e.target.value); paint(); } }, options(ALARMS, 60));
