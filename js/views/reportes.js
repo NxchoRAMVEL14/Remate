@@ -1,13 +1,14 @@
 // Reportes imprimibles: uno por jugador (para la familia o la escuela) y uno del grupo.
 import { h, ic, toast, fmtDate, todayStr, plural, shareText } from '../util.js';
 import { state, players, getPlayer, group, settings, profile, saveProfile, labReady } from '../store.js';
-import { currentRatings, levelGap, radarValues, attendanceFor, xpFor, levelCounts, positionsOf } from '../calc.js';
+import { currentRatings, levelGap, radarValues, attendanceFor, xpFor, levelCounts, positionsOf, doneSessions } from '../calc.js';
 import { SKILLS, SKILL_BY_ID, PHASES, POSITION_NAME, BRANCHES } from '../content/skills.js';
 import { LEVELS } from '../content/levels.js';
 import { metrics, addCounts, result, fmtEff } from '../match-calc.js';
 import { sectionTitle, note, empty, dots, playerRow, radarSVG } from './ui.js';
 import { PTESTS, testTrend } from '../content/gym.js';
 import { badgesFor } from '../badges.js';
+import { goalsOf, goalsDoneIn, progressOf, goalTitle, monthBounds, monthName } from './metas.js';   // v3.42
 import { FUND } from '../content/aprende.js';
 import { HOME_BY_ID } from '../content/casa.js';
 
@@ -24,8 +25,8 @@ function head(title, sub) {
 
 export default function reportes(ctx) {
   if (ctx.args[0] === 'grupo') return groupReport();
-  if (ctx.args[0] === 'familias') return familiesReport();
-  if (ctx.args[0] && ctx.args[1] === 'familia') return familyReport(ctx.args[0]);
+  if (ctx.args[0] === 'familias') return familiesReport(ctx);
+  if (ctx.args[0] && ctx.args[1] === 'familia') return familyReport(ctx.args[0], ctx);
   if (ctx.args[0]) return playerReport(ctx.args[0]);
   const list = players();
   return { title: 'Reportes', back: '#/mas', el: h('div', { class: 'page' },
@@ -190,8 +191,65 @@ export function familyText(p) {
     f.home.length ? `• En casa le ayuda: ${f.home.map((x) => `${x.name.toLowerCase()} (${x.min} min)`).join(', ')}` : '',
     f.comment ? `\n${f.comment}` : '', `\n¡Gracias por apoyar a ${n}!`].filter(Boolean).join('\n');
 }
-function familyReport(id) {
-  const p = getPlayer(id);
+// ---------- v3.42: reporte del mes para la familia ----------
+const prevMonth = () => { const d = new Date(`${todayStr().slice(0, 7)}-15T12:00:00`); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const periodOf = (ui) => (ui.period === 'mes' ? todayStr().slice(0, 7) : ui.period === 'pasado' ? prevMonth() : null);
+function monthData(p, m) {
+  const d = state.data, [a, b] = monthBounds(m), st = settings();
+  const ss = d.sessions.filter((s) => s.session_date >= a && s.session_date <= b);
+  const att = attendanceFor(p.id, ss, d.attendance, st), held = doneSessions(ss).length;
+  const before = currentRatings(p.id, d.ratings.filter((r) => String(r.rated_at) < a)), after = currentRatings(p.id, d.ratings.filter((r) => String(r.rated_at) <= b));
+  const evals = d.ratings.some((r) => r.player_id === p.id && String(r.rated_at) >= a && String(r.rated_at) <= b);
+  const ups = SKILLS.filter((s) => (Number(after[s.id]) || 0) > (Number(before[s.id]) || 0))
+    .map((s) => ({ name: s.name, from: Number(before[s.id]) || 0, to: Number(after[s.id]) }));
+  const goalsDone = goalsDoneIn(p.id, a, b), goalsOpen = goalsOf(p.id).filter((g) => !progressOf(g, p.id).done);
+  const matches = d.matches.filter((x) => x.status === 'terminado' && x.match_date >= a && x.match_date <= b).sort((x, y) => x.match_date.localeCompare(y.match_date));
+  const exams = d.exams.filter((e) => e.player_id === p.id && e.passed && String(e.exam_date || e.created_at || '').slice(0, 10) >= a && String(e.exam_date || e.created_at || '').slice(0, 10) <= b).length;
+  return { a, b, att, held, ups, evals, goalsDone, goalsOpen, matches, exams };
+}
+const phaseTxt = (n) => (n ? `fase ${n} (${PHASES[n - 1].name.toLowerCase()})` : 'sin evaluar');
+function monthArticle(p, m) {
+  const f = familyData(p), x = monthData(p, m), n = first(p.name), mes = monthName(m);
+  const tile = (big, label, sub) => h('div', { class: 'fam-tile' }, h('span', { class: 'fam-big' }, big), h('strong', {}, label), sub ? h('span', {}, sub) : null);
+  return h('article', { class: 'sheet-print stack fam' },
+    head(`${p.name}: ${mes}`, 'Reporte del mes para la familia'),
+    h('p', { style: { margin: 0 } }, `Lo que pasó en ${mes} con ${n} en voleibol. Sale de lo que registramos en cada entrenamiento.`),
+    h('div', { class: 'fam-tiles' },
+      tile(x.att.pct == null ? '—' : `${x.att.pct}%`, 'Asistencia del mes', x.held ? `${x.att.presente + x.att.retardo} de ${x.att.counted} entrenos` : 'Sin entrenos con lista'),
+      tile(String(x.ups.length), x.ups.length === 1 ? 'Fundamento que mejoró' : 'Fundamentos que mejoraron', x.evals ? 'según su evaluación' : 'sin evaluación este mes'),
+      tile(String(x.goalsDone.length), x.goalsDone.length === 1 ? 'Meta cumplida' : 'Metas cumplidas', x.goalsOpen.length ? `${x.goalsOpen.length} en progreso` : '')),
+    x.att.faltasSeguidas >= 2 ? h('p', { class: 'fam-warn' }, `Faltó a los últimos ${x.att.faltasSeguidas} entrenamientos. Si pasa algo, avísenos: queremos ayudar.`) : null,
+    h('section', { class: 'stack' }, h('h3', {}, 'Lo que avanzó'),
+      x.ups.length ? h('ul', { class: 'plain' }, x.ups.map((u) => h('li', {}, h('strong', {}, `${u.name}: `), `de ${phaseTxt(u.from)} a ${phaseTxt(u.to)}.`)))
+        : h('p', { style: { margin: 0 } }, x.evals ? `Este mes se evaluó y mantuvo sus fases: está afianzando lo que ya sabe.` : `Este mes no hubo evaluación; ${n} siguió trabajando sus bases y lo veremos en la siguiente.`),
+      x.exams ? h('p', { style: { margin: 0 } }, `¡Aprobó ${x.exams === 1 ? 'un examen de nivel' : `${x.exams} exámenes de nivel`}! Ahora está en el nivel ${p.level}.`) : null),
+    x.goalsDone.length || x.goalsOpen.length ? h('section', { class: 'stack' }, h('h3', {}, 'Sus metas'),
+      h('ul', { class: 'plain' }, ...x.goalsDone.map((g) => h('li', {}, '✓ ', h('strong', {}, goalTitle(g)), ' (cumplida)')),
+        ...x.goalsOpen.slice(0, 3).map((g) => h('li', {}, h('strong', {}, goalTitle(g)), `: ${progressOf(g, p.id).text.toLowerCase()}.`)))) : null,
+    x.matches.length ? h('section', { class: 'stack' }, h('h3', {}, 'Partidos del mes'),
+      h('ul', { class: 'plain' }, x.matches.map((mt) => { const r = result(mt); return h('li', {}, `${fmtDate(mt.match_date, { day: 'numeric', month: 'short' })}: contra ${mt.rival}, ${r.win ? 'ganamos' : 'perdimos'} ${r.text}.`); }))) : null,
+    h('section', { class: 'stack' }, h('h3', {}, f.gap.top ? 'Su reto ahora' : 'En qué sigue trabajando'),
+      f.work.length ? h('ul', { class: 'plain' }, f.work.map((w) => h('li', {}, h('strong', {}, `${w.name}: `), w.text))) : h('p', { style: { margin: 0 } }, f.gap.top ? 'Mantener su nivel y ayudar a sus compañeros.' : 'Lo sabremos con su siguiente evaluación.'),
+      f.home.length ? h('p', { style: { margin: 0 } }, h('strong', {}, 'En casa: '), f.home.map((hx) => `${hx.name.toLowerCase()} (${hx.min} min)`).join(', '), '. Están explicados en Remate, en «En casa».') : null),
+    h('section', { class: 'stack' }, h('h3', {}, 'Mensaje del entrenador'),
+      h('p', { class: 'fam-msg', style: { margin: 0, whiteSpace: 'pre-wrap' } }, f.comment || 'Gracias por apoyar a su hija o hijo. Cualquier duda, platiquemos.')),
+    h('footer', { class: 'rp-foot' }, `Reporte de ${mes} (${fmtDate(x.a, { day: 'numeric', month: 'short' })} al ${fmtDate(x.b, { day: 'numeric', month: 'short' })}). Generado con Remate.`));
+}
+function monthText(p, m) {
+  const f = familyData(p), x = monthData(p, m), n = first(p.name), g = group();
+  return [`*${p.name}: ${monthName(m)}* (${g?.name || 'voleibol'})`,
+    `• Asistencia: ${x.att.pct == null ? 'sin entrenos con lista' : `${x.att.pct}% (${x.att.presente + x.att.retardo} de ${x.att.counted})`}`,
+    x.ups.length ? `• Mejoró en: ${x.ups.map((u) => `${u.name.toLowerCase()} (a fase ${u.to})`).join(', ')}` : '',
+    x.goalsDone.length ? `• Metas cumplidas: ${x.goalsDone.map(goalTitle).join('; ')}` : '',
+    x.goalsOpen.length ? `• Metas en progreso: ${x.goalsOpen.slice(0, 3).map(goalTitle).join('; ')}` : '',
+    x.matches.length ? `• Partidos: ${x.matches.map((mt) => `${mt.rival} ${result(mt).text}`).join(', ')}` : '',
+    f.work.length ? `• Sigue trabajando en: ${f.work.map((w) => w.name.toLowerCase()).join(', ')}` : '',
+    f.comment ? `\n${f.comment}` : '', `\n¡Gracias por apoyar a ${n}!`].filter(Boolean).join('\n');
+}
+const periodSeg = (ui, paint) => h('div', { class: 'seg no-print', role: 'group', 'aria-label': 'Periodo del reporte' }, [['', 'Temporada'], ['mes', 'Este mes'], ['pasado', 'Mes pasado']].map(([k, t]) =>
+  h('button', { type: 'button', 'aria-pressed': (ui.period || '') === k ? 'true' : 'false', onclick: () => { ui.period = k; paint(); } }, t)));
+function familyReport(id, ctx = { ui: {} }) {
+  const p = getPlayer(id), ui = ctx.ui || {};
   if (!p) return { title: 'Reporte para la familia', back: '#/reportes', el: h('div', { class: 'page' }, empty('No encontré a ese jugador', null, h('a', { class: 'btn', href: '#/reportes' }, 'Ver reportes'))) };
   const notes = profile().reportNotes || {};
   const comment = h('textarea', { rows: 4, maxlength: 1500, placeholder: 'Un mensaje corto para la familia: un logro, algo en qué apoyar. Se imprime en el reporte (es el mismo comentario del reporte completo).', 'aria-label': 'Mensaje del entrenador' }, notes[p.id] || '');
@@ -199,16 +257,23 @@ function familyReport(id) {
   comment.addEventListener('input', () => { const m = el.querySelector('.fam-msg'); if (m) m.textContent = comment.value.trim() || 'Gracias por apoyar a su hija o hijo. Cualquier duda, platiquemos.'; });
   const el = h('div', { class: 'page report' },
     h('div', { class: 'cluster no-print' }, printBtn(),
-      h('button', { class: 'btn', type: 'button', onclick: () => shareText(familyText(p)) }, ic('message-circle', 18), 'Mandar por WhatsApp'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { const m = periodOf(ui); shareText(m ? monthText(p, m) : familyText(p)); } }, ic('message-circle', 18), 'Mandar por WhatsApp'),
       h('a', { class: 'btn', href: `#/reportes/${p.id}` }, 'Reporte completo')),
-    h('label', { class: 'field no-print' }, h('span', { class: 'label' }, 'Tu mensaje para la familia'), comment),
-    familyArticle(p));
+    h('div', { class: 'no-print' }, null),
+    h('label', { class: 'field no-print' }, h('span', { class: 'label' }, 'Tu mensaje para la familia'), comment));
+  const slot = h('div', {});
+  const paint = () => { const m = periodOf(ui); slot.replaceChildren(m ? monthArticle(p, m) : familyArticle(p)); seg.replaceWith(seg = periodSeg(ui, paint)); };
+  let seg = periodSeg(ui, paint);
+  el.children[1].replaceWith(seg); el.append(slot); paint();
   return { title: 'Reporte para la familia', sub: p.name, back: '#/reportes', el };
 }
-function familiesReport() {
-  const list = players();
+function familiesReport(ctx = { ui: {} }) {
+  const list = players(), ui = ctx.ui || {};
+  if (ui.period) { const m = periodOf(ui); const el = h('div', { class: 'page report' }, h('div', { class: 'cluster no-print' }, printBtn()), periodSeg(ui, () => ctx.rerender()),
+    ...list.map((p, i) => { const a = monthArticle(p, m); if (i) a.classList.add('fam-break'); return a; }));
+    return { title: 'Reportes para las familias', sub: monthName(m), back: '#/reportes', el }; }
   const el = h('div', { class: 'page report' },
-    h('div', { class: 'cluster no-print' }, printBtn()),
+    h('div', { class: 'cluster no-print' }, printBtn()), periodSeg(ui, () => ctx.rerender()),
     h('p', { class: 'no-print', style: { margin: 0 } }, `${plural(list.length, 'reporte', 'reportes')}, uno por hoja. Al imprimir (o guardar en PDF) cada jugador sale en su propia hoja. Tu mensaje de cada uno se escribe en su reporte («Familia»).`),
     ...list.map((p, i) => { const a = familyArticle(p); if (i) a.classList.add('fam-break'); return a; }));
   return { title: 'Reportes para las familias', back: '#/reportes', el };

@@ -21,6 +21,11 @@ import { readShotSheet, entryForm, dailyReminderSheet, dayPicker, dayWord, activ
 import { chartsTab } from './fit-graficas.js';
 const FIT_LIB = { list: ALL_EX, byId: FIT_BY_ID };
 import { WARMUP, COOLDOWN } from '../content/gym.js';
+import { isLegDay, legWarmupBox, weekCard } from './fit-semana.js';   // v3.43
+import { dayMap, weekMap, weekMapCard, loggedHits, fitTarget, inWeekOf } from './mapa-muscular.js';   // v3.44
+import { scoreCard } from './fit-fuerza.js';   // v3.44
+import { FOCUS, focusText, exHits, hitsOf } from '../content/fit.js';
+import { weekStart } from '../lab-calc.js';
 import { sectionTitle, note, empty, field, options, jersey, unitSeg } from './ui.js';
 import { lineChart } from './chart.js';
 import { enterSelf } from './mas.js';
@@ -130,12 +135,12 @@ const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener nor
 const r1 = (x) => Math.round(x * 10) / 10;
 const RPE = { 1: 'Muy fácil', 2: 'Muy fácil', 3: 'Fácil', 4: 'Fácil', 5: 'Moderada', 6: 'Moderada', 7: 'Pesada', 8: 'Pesada', 9: 'Muy pesada', 10: 'Al máximo' };
 
-function exItem(ex, { rx = null, last, n } = {}) {
+function exItem(ex, { rx = null, last, n, focus = null } = {}) {
   const lf = lazyFig(figFor(ex), { size: 'md' });
   const tip = rx && last !== undefined ? nextFitStep(rx, last, unitFor(rx.ex, last)) : '';
   return h('details', { class: 'hx', ontoggle: lf.ontoggle },
     h('summary', {}, n ? h('span', { class: 'gx-n', 'aria-hidden': 'true' }, String(n)) : null,
-      h('span', { class: 'row-main' }, h('strong', {}, ex.name), h('span', { class: 'row-sub' }, rx ? `${ROLE[rx.role]} · ${rxText(rx)}` : `${TIER[ex.tier]} · ${NEED[ex.need]}`)), ic('chevron-down', 18)),
+      h('span', { class: 'row-main' }, h('strong', {}, ex.name), h('span', { class: 'row-sub' }, rx ? `${ROLE[rx.role]} · ${rxText(rx)}${focus && FOCUS[focus] ? ` · enfoque: ${FOCUS[focus].name.toLowerCase()}` : ''}` : `${TIER[ex.tier]} · ${NEED[ex.need]}`)), ic('chevron-down', 18)),
     h('div', { class: 'hx-body stack' },
       h('p', { style: { margin: 0 } }, ex.why), lf.slot,
       h('ol', { class: 'plain' }, ex.how.map((x) => h('li', {}, x))),
@@ -175,6 +180,32 @@ export default function fit(ctx) {
 }
 
 // ---------- Hoy ----------
+// v3.44: músculos directos de un día (texto corto) y series registradas esta semana (de lunes a hoy).
+function dayMuscles(items) {
+  const v = new Set();
+  for (const rx of items) for (const [m, w] of Object.entries(dayMapHits(rx))) if (w === 1) v.add(m);
+  return [...v].map((m) => MUSCLES[m]).join(', ') || 'potencia y tronco';
+}
+const dayMapHits = (rx) => (rx.pat && Object.keys(hitsOf(rx.pat)).length ? hitsOf(rx.pat) : exHits(rx.ex));
+function loggedThisWeek(pid) {
+  const ws = weekStart(todayStr());
+  return loggedHits(fitLogsOf(pid, 'gym').filter((l) => inWeekOf(l.day, ws)).map((l) => l.data?.sets || []));
+}
+const focusMus = (spec) => (spec.focus || []).flatMap((k) => FOCUS[k]?.mus || []);
+// v3.44: «Tu plan está listo»: resumen después de contestar tus datos.
+function planReadySheet(me, go = '#/fit') {
+  const { spec, r } = routineOf(me);
+  const avg = Math.round(r.days.reduce((a, d) => a + d.min, 0) / Math.max(1, r.days.length));
+  const [lo, hi] = VOLUME_TARGET[spec.goal];
+  const row = (k, v) => h('div', { class: 'row' }, h('span', { class: 'row-main' }, h('span', { class: 'row-sub' }, k)), h('strong', {}, v));
+  openSheet({ title: 'Tu plan está listo', body: (close) => h('div', { class: 'stack' },
+    h('div', { class: 'rows' }, row('Objetivo', FIT_GOALS[spec.goal].name), row('Días por semana', String(r.days.length)), row('Por sesión', `≈ ${avg} min`),
+      row('Dónde', PLACES[spec.place].name), spec.focus.length ? row('Zonas de enfoque', focusText(spec.focus).replace(/^./, (c) => c.toUpperCase())) : null),
+    weekMap(r.volume, fitTarget([lo, hi], focusMus(spec)), { title: 'Tu semana por músculo' }),
+    h('p', { class: 'row-sub', style: { margin: 0 } }, `Así reparte tu rutina las series de la semana. ${spec.focus.length ? 'Tus zonas de enfoque llevan series de más, por eso algunos días duran un poco más.' : 'Si quieres darle más a una zona, elígela en Perfil → Zonas de enfoque.'}`),
+    h('button', { type: 'button', class: 'btn ball', onclick: () => { close(); location.hash = go; } }, ic('play', 18), 'Empieza tu plan')) });
+}
+
 function todayTab(ctx, me, canEdit) {
   const prof = profOf(me.id);
   if (!prof && canEdit) return firstTime(ctx, me);
@@ -215,7 +246,7 @@ function todayTab(ctx, me, canEdit) {
     h('section', { class: 'band next fit-band' },
       h('div', { class: 'when' }, [FIT_GOALS[spec.goal].name, wk ? `semana ${wk.week} de 6${wk.light ? ' · descarga' : ''}` : null].filter(Boolean).join(' · ')),
       h('h2', {}, head),
-      h('div', {}, `Día ${day.key}: ${plural(day.items.length, 'ejercicio', 'ejercicios')}, ≈ ${day.min} min${day.light ? ' · día ligero de pierna por tu voleibol' : ''}${todayExtra.length ? ` · ${todayExtra.join(' y ')}` : ''}`),
+      h('div', {}, `Día ${day.key}: ${plural(day.items.length, 'ejercicio', 'ejercicios')}, ≈ ${day.min} min${isLegDay(day) ? ' · toca pierna: usa el calentamiento de pierna' : ''}${day.light ? ' · día ligero de pierna por tu voleibol' : ''}${todayExtra.length ? ` · ${todayExtra.join(' y ')}` : ''}`),
       h('div', { class: 'cluster' },
         canEdit ? h('a', { class: 'btn ball', href: `#/fit/registrar/${day.key}/activo` }, ic('play', 18), 'Modo activo') : null,
         canEdit ? h('a', { class: 'btn', href: `#/fit/registrar/${day.key}` }, ic('check', 18), `Registrar el día ${day.key}`) : null,
@@ -226,6 +257,9 @@ function todayTab(ctx, me, canEdit) {
     ramp ? note(`Regreso gradual, semana ${ramp.week} de 2: una serie menos y una repetición más de sobra en cada ejercicio. Así tu cuerpo se readapta sin lastimarte.`, 'info') : null,
     longPause && canEdit ? h('div', { class: 'note info stack' }, h('span', {}, `Tu última sesión fue el ${longDay(lastGym)}. Si vienes regresando, activa el regreso gradual: 2 semanas con una serie menos.`),
       h('button', { type: 'button', class: 'btn sm', onclick: () => { saveProf(me.id, { rampSince: today }); toast('Regreso gradual activado por 2 semanas'); } }, 'Activar regreso gradual')) : null,
+    h('details', { class: 'panel', open: ctx.ui.mmOpen ? true : null, ontoggle: (e) => { ctx.ui.mmOpen = e.target.open; } },   // v3.44: mapa muscular del día
+      h('summary', {}, h('strong', {}, `Músculos del día ${day.key}`), h('span', { class: 'row-sub' }, ` · ${dayMuscles(day.items)}`)),
+      dayMap(day.items, { title: `Músculos del día ${day.key}` })),
     plan.fixed ? weekStrip(r, wkx, wdToday) : null,
     plan.fixed ? cardioTodayCard(spec, r, wkx.vb, wdToday, canEdit) : null,
     h('div', { class: 'kpis fit-kpis' },
@@ -234,6 +268,7 @@ function todayTab(ctx, me, canEdit) {
       kpi('Peso (promedio semana)', lastAvg ? `${r1(lastAvg.avg)} kg` : '—', ''),
       kpi('Voleibol por semana', `${vb.days} ${vb.days === 1 ? 'día' : 'días'}`, '')),
     rate ? note(rateText(spec.goal, rate)) : null,
+    weekCard(me),   // v3.43: carga total y saltos de la semana
     canEdit ? h('section', { class: 'panel stack' }, h('h3', {}, 'Pasos y peso'), daySeg,
       already.length ? h('p', { class: 'row-sub', style: { margin: 0 } }, `Ya anotaste ${qLabel}: ${already.join(' · ')}.`) : null,
       h('div', { class: 'fit-quick' }, h('label', { class: 'field' }, h('span', { class: 'label' }, `Pasos ${qDe} (meta ${spec.stepsGoal.toLocaleString('es-MX')})`), stepsIn), h('button', { type: 'button', class: 'btn', onclick: saveSteps }, 'Guardar')),
@@ -277,7 +312,7 @@ function firstTime(ctx, me) {
     h('section', { class: 'panel stack' }, h('h2', {}, `¡Bienvenido a Remate Fit, ${me.name.split(' ')[0]}!`),
       h('p', { style: { margin: 0 } }, 'Tu zona de adultos: rutina de gym a tu medida que se ajusta a tu voleibol, plan de comida con recetas mexicanas, tus cargas, tu peso, tus medidas y tus pasos.'),
       h('p', { style: { margin: 0 } }, 'Primero dinos tu objetivo, tu experiencia y dónde entrenas.')),
-    profileForm(me, normFit({}), (data) => { saveProf(me.id, { ...data, since: todayStr() }); toast('Listo: ya tienes tu rutina'); location.hash = '#/fit/rutina'; }, 'Armar mi rutina'),
+    profileForm(me, normFit({}), (data) => { saveProf(me.id, { ...data, since: todayStr() }); location.hash = '#/fit'; planReadySheet(me, '#/fit'); }, 'Armar mi rutina'),
     privacyNote());
 }
 const privacyNote = () => note('Lo que registras en Remate Fit es tuyo. Tu entrenador lo ve solo si activas «Compartir con mi entrenador». Nadie más lo ve en la app.');
@@ -313,14 +348,14 @@ function routineTab(ctx, me, canEdit) {
     r.days.map((d) => h('section', { class: 'panel stack gx-day' },
       h('div', { class: 'split' }, h('h3', {}, `${Number.isInteger(d.wd) ? `${WD_NAMES[d.wd]} · ` : ''}Día ${d.key}: ${d.name}`), h('span', { class: 'cluster' }, d.light ? h('span', { class: 'chip info' }, 'Pierna ligera') : null, h('span', { class: 'chip ball' }, `≈ ${d.min} min`))),
       h('p', { class: 'row-sub', style: { margin: 0 } }, d.focus),
-      h('details', { class: 'gx-sub' }, h('summary', {}, h('strong', {}, 'Calentamiento, 8 a 10 min')), h('ol', { class: 'plain' }, WARMUP.map((x) => h('li', {}, x)))),
-      h('div', { class: 'rows' }, d.items.map((rx, i) => exItem(FIT_BY_ID[rx.ex], { rx, last: lastFor(me.id, rx.ex), n: i + 1 }))),
+      isLegDay(d) ? legWarmupBox() : h('details', { class: 'gx-sub' }, h('summary', {}, h('strong', {}, 'Calentamiento, 8 a 10 min')), h('ol', { class: 'plain' }, WARMUP.map((x) => h('li', {}, x)))),   // v3.43: de pierna si toca
+      h('div', { class: 'rows' }, d.items.map((rx, i) => exItem(FIT_BY_ID[rx.ex], { rx, last: lastFor(me.id, rx.ex), n: i + 1, focus: rx.focus }))),
+      h('details', { class: 'gx-sub' }, h('summary', {}, h('strong', {}, 'Músculos de este día'), h('span', { class: 'row-sub' }, ` · ${dayMuscles(d.items)}`)), dayMap(d.items, { title: `Músculos del día ${d.key}` })),   // v3.44
       h('details', { class: 'gx-sub' }, h('summary', {}, h('strong', {}, 'Para terminar')), h('ul', { class: 'plain' }, COOLDOWN.map((x) => h('li', {}, x)))),
       canLog ? h('a', { class: 'btn primary', href: `#/fit/registrar/${d.key}` }, ic('check', 18), `Registrar el día ${d.key}`) : null)),
-    h('section', { class: 'panel stack' }, h('h3', {}, 'Series por semana de cada músculo'),
-      h('p', { class: 'row-sub', style: { margin: 0 } }, `Para tu objetivo, de ${lo} a ${hi} por músculo (los chicos, como antebrazo, trapecio y tibial, de ${SMALL_TARGET[0]} a ${SMALL_TARGET[1]}). Las de un ejercicio que lo trabaja de lado cuentan la mitad.${r.rota ? ' En la rotativa cambian un poco cada semana: lo que importa es el promedio del ciclo.' : ''}`),
-      h('div', { class: 'fit-vol' }, vol.map(([m, x]) => { const [a, b] = tgt(m); return h('div', { class: `fit-vol-row ${x >= a ? 'ok' : x > 0 ? 'low' : 'none'}` },
-        h('span', {}, MUSCLES[m]), h('span', { class: 'fit-bar' }, h('i', { style: { width: `${Math.min(100, (x / b) * 100)}%` } })), h('strong', {}, String(r1(x)))); }))),
+    // v3.44: mapa muscular de la semana: tu plan y lo que llevas registrado (de lunes a hoy).
+    weekMapCard({ planned: r.volume, logged: loggedThisWeek(me.id), target: fitTarget([lo, hi], focusMus(spec)), ui: ctx.ui, title: 'Series por semana de cada músculo',
+      note: h('p', { class: 'row-sub', style: { margin: 0 } }, `Para tu objetivo, de ${lo} a ${hi} por músculo (los chicos, como antebrazo, trapecio y tibial, de ${SMALL_TARGET[0]} a ${SMALL_TARGET[1]}). Las de un ejercicio que lo trabaja de apoyo cuentan la mitad.${spec.focus.length ? ` En tus zonas de enfoque (${focusText(spec.focus)}) el máximo sube 6.` : ''}`) }),
     h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'Cómo leer tu rutina')),
       h('dl', { class: 'gx-dl' },
         h('dt', {}, '3 × 8-10'), h('dd', {}, '3 series de 8 a 10 repeticiones.'),
@@ -642,7 +677,8 @@ export function progressTab(ctx, me, canEdit) {
         h('div', { class: 'grid' }, mIns.map(([k, inp]) => field(MEASURES.find((m) => m[0] === k)[1], inp, MEASURES.find((m) => m[0] === k)[2]))),
         h('ul', { class: 'plain' }, MEASURE_TIPS.map((x) => h('li', {}, x))),
         h('button', { type: 'button', class: 'btn primary', onclick: saveM }, 'Guardar medidas')) : null],
-    gym: [h('h4', {}, 'Avance por ejercicio (todo tu historial)'), exChart || note('Registra un ejercicio dos veces para ver tu avance.'), recSec,
+    gym: [scoreCard(gym, body),   // v3.44
+      h('h4', {}, 'Avance por ejercicio (todo tu historial)'), exChart || note('Registra un ejercicio dos veces para ver tu avance.'), recSec,
       gym.length ? h('details', {}, h('summary', {}, 'Tus sesiones'), h('div', { class: 'rows' }, gym.slice(0, 30).map((l) => h('div', { class: 'row' },
         h('span', { class: 'row-main' }, h('strong', {}, l.data?.key === 'L' ? 'Sesión libre' : `Día ${l.data?.key || '?'}${l.data?.name ? `: ${l.data.name}` : ''}`),
           h('span', { class: 'row-sub' }, [longDay(l.day), l.data?.minutes ? `${l.data.minutes} min` : null, l.data?.rpe ? `esfuerzo ${l.data.rpe}` : null, plural((l.data?.sets || []).length, 'ejercicio', 'ejercicios')].filter(Boolean).join(' · '))),
@@ -687,6 +723,16 @@ function profileForm(me, spec, onSave, label = 'Guardar') {
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Días de gym'), gymBox),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Días de pierna (siempre los mismos)'), legBox, rotMsg));
   const daysField = field('Días de gym por semana', days);
+  // v3.44: zonas de enfoque (máximo 2): más series para esas zonas; la sesión se alarga.
+  const focus = new Set(spec.focus || []);
+  const focusBox = h('div', { class: 'cluster', role: 'group', 'aria-label': 'Zonas de enfoque' });
+  const focusMsg = h('span', { class: 'hint' });
+  const paintFocus = () => {
+    focusBox.replaceChildren(...Object.entries(FOCUS).map(([k, f]) => h('button', { type: 'button', class: 'chipbtn', 'aria-pressed': focus.has(k) ? 'true' : 'false',
+      onclick: () => { if (focus.has(k)) focus.delete(k); else if (focus.size >= 2) { toast('Máximo 2 zonas: quita una para elegir otra'); return; } else focus.add(k); paintFocus(); } }, f.name)));
+    focusMsg.textContent = focus.size ? `Más series para ${focusText([...focus])}. Tus días duran un poco más; no se quita nada de lo demás.` : 'Opcional. Elige hasta 2 zonas para darles más series (por ejemplo hombros y espalda para verte más ancho).';
+  };
+  paintFocus();
   const paintPlan = () => { const rr = planSel.value === 'rota'; rotBox.hidden = !rr; daysField.hidden = rr; planDesc.textContent = PLAN_DESC[planSel.value]; };
   planSel.addEventListener('change', paintPlan); paintPlan();
   return h('section', { class: 'panel stack' },
@@ -695,6 +741,7 @@ function profileForm(me, spec, onSave, label = 'Guardar') {
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Tipo de rutina'), planSel, planDesc),
     rotBox,
     h('div', { class: 'grid' }, daysField, field('Minutos por sesión', mins)),
+    h('div', { class: 'field' }, h('span', { class: 'label' }, 'Zonas de enfoque (hasta 2)'), focusBox, focusMsg),
     field('Dónde entrenas', place),
     h('label', { class: 'check' }, auto, h('span', {}, `Tomar mi voleibol de Remate: ${vb.auto.days} ${vb.auto.days === 1 ? 'día' : 'días'} por semana `, h('span', { class: 'row-sub' }, vb.auto.from === 'equipo' ? '(los días de entrenamiento de tu equipo)' : `(en las últimas 4 semanas: ${vb.auto.train} entrenos y ${vb.auto.games} partidos)`))),
     vbBox,
@@ -707,7 +754,7 @@ function profileForm(me, spec, onSave, label = 'Guardar') {
       if (rr && (gymSet.size < 2 || gymSet.size > 6)) { toast('Elige de 2 a 6 días de gym'); return; }
       if (rr && (legSet.size < 1 || legSet.size > 3 || legSet.size >= gymSet.size)) { toast('Elige de 1 a 3 días de pierna y deja por lo menos un día de torso'); return; }
       onSave({ goal: goal.value, exp: exp.value, days: rr ? gymSet.size : Number(days.value), minutes: Number(mins.value), place: place.value, vbAuto: auto.checked, vbDays: Math.round(v) || 0, stepsGoal: Math.round(st),
-        plan: planSel.value, ...(rr ? { gymWd: [...gymSet], legWd: [...legSet] } : {}) });
+        plan: planSel.value, focus: [...focus], ...(rr ? { gymWd: [...gymSet], legWd: [...legSet] } : {}) });
     } }, ic('check', 18), label));
 }
 // v3.18: tu semana: días de voleibol, entrenos que das (actividad ligera) y regreso gradual.
@@ -737,7 +784,7 @@ function profileTab(ctx, me, canEdit) {
   const isCoach = state.role === 'coach';
   return h('div', { class: 'stack' },
     spec.plan !== 'rota' && Array.isArray(spec.custom) && spec.custom.length ? note('Tu rutina está personalizada: estas respuestas cambian tus calorías, las dosis de los ejercicios nuevos que agregues y tu bloque, pero no tus días ni ejercicios. Para que Remate la vuelva a armar, en Rutina → Editar días y ejercicios → «Volver a la de Remate».') : null,
-    profileForm(me, spec, (data) => { saveProf(me.id, data); toast('Guardado: tu rutina se actualizó'); location.hash = '#/fit/rutina'; }),
+    profileForm(me, spec, (data) => { saveProf(me.id, data); location.hash = '#/fit/rutina'; planReadySheet(me, '#/fit/rutina'); }),
     weekPanel(me, spec),
     h('section', { class: 'panel stack' }, h('h3', {}, 'Bloque de 6 semanas'),
       h('p', { style: { margin: 0 } }, spec.since ? `Empezaste el ${longDay(spec.since)}. La semana 6 de cada bloque es de descarga.` : 'Todavía no empiezas un bloque.'),

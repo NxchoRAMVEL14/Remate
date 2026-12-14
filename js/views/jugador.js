@@ -68,8 +68,10 @@ export default function jugador(ctx) {
 }
 
 // ---------- pestañas ----------
+import { goalsSection } from './metas.js';
 function resumen(p, { gap }) {
   const d = state.data, out = h('div', { class: 'stack' });
+  out.append(goalsSection(p, { coach: true }));   // v3.42: metas
   const plan = planOf(p);
   if (plan.items.length) out.append(note(`Tarea de casa: ${plan.items.map((x) => `${refName(x.ref)} (${x.times || 2} por semana)`).join(', ')}.`));
   const gp = coachPlanOf(p), gs = gymStats(p.id);

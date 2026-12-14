@@ -15,7 +15,8 @@ const sessionById = (id) => state.data.sessions.find((s) => s.id === id) || null
 const inWeek = (d, ws) => d >= ws && d <= addDays(ws, 6);
 
 // Carga de un jugador por semana (las últimas n, de la más vieja a la actual).
-export function weeklyLoads(pid, n = WEEKS) {
+// v3.43: { fit: true } suma también el gym de Remate Fit del jugador (minutos × esfuerzo; sin esfuerzo anotado se toma 6).
+export function weeklyLoads(pid, n = WEEKS, { fit = false } = {}) {
   const ws0 = weekStart(todayStr());
   const weeks = Array.from({ length: n }, (_, i) => addDays(ws0, -7 * (n - 1 - i)));
   const rows = weeks.map((ws) => ({ ws, cancha: 0, gym: 0, n: 0 }));
@@ -29,6 +30,12 @@ export function weeklyLoads(pid, n = WEEKS) {
     if (g.player_id !== pid || !g.rpe || !g.minutes) continue;
     const w = rows.find((x) => inWeek(g.done_on, x.ws)); if (!w) continue;
     w.gym += Number(g.rpe) * Number(g.minutes); w.n++;
+  }
+  if (fit) for (const l of state.data.fitLogs || []) {
+    if (l.player_id !== pid || l.kind !== 'gym') continue;
+    const m = Number(l.data?.minutes) || 0; if (!m) continue;
+    const w = rows.find((x) => inWeek(l.day, x.ws)); if (!w) continue;
+    const add = m * (Number(l.data?.rpe) || 6); w.gym += add; w.fit = (w.fit || 0) + add; w.n++;
   }
   rows.forEach((w) => { w.total = w.cancha + w.gym; });
   return rows;
@@ -91,9 +98,9 @@ export function rpeCard(me, { readonly = false } = {}) {
 // Línea corta para el jugador: su carga de esta semana.
 export function myLoadLine(me) {
   if (!me || !sql39Ready()) return null;
-  const rows = weeklyLoads(me.id, 5), f = loadFlag(rows), prev = rows[rows.length - 2];
+  const rows = weeklyLoads(me.id, 5, { fit: true }), f = loadFlag(rows), prev = rows[rows.length - 2];   // v3.43: igual que en Fit
   if (!f.cur.total && !prev.total) return null;
-  return h('p', { class: 'row-sub', style: { margin: 0 } }, `Tu carga esta semana: ${fmtLoad(f.cur.total)}${prev.total ? ` (la pasada: ${fmtLoad(prev.total)})` : ''}. Carga = esfuerzo × minutos.`);
+  return h('p', { class: 'row-sub', style: { margin: 0 } }, `Tu carga esta semana: ${fmtLoad(f.cur.total)}${prev.total ? ` (la pasada: ${fmtLoad(prev.total)})` : ''}. Carga = esfuerzo × minutos${rows.some((w) => w.fit) ? ', con tu Remate Fit' : ''}.`);
 }
 
 // ---------- entrenador ----------

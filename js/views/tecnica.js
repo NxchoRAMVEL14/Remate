@@ -30,7 +30,7 @@ function probe(file) {
   });
 }
 
-async function signedUrl(v) {
+export async function signedUrl(v) {   // v3.42: también lo usa «Video lado a lado»
   if (state.mode !== 'cloud') return DEMO_URLS.get(v.path) || null;
   const c = await client();
   const { data, error } = await c.storage.from(BUCKET).createSignedUrl(v.path, 3600);
@@ -172,7 +172,8 @@ export default function tecnica(ctx) {
     return { title: 'Videos de técnica', back: '#/inicio', el: h('div', { class: 'page' },
       h('section', { class: 'panel stack' },
         h('p', { style: { margin: 0 } }, 'Graba un video corto (máximo 60 s) de tu técnica: remate, saque, recepción, colocación, bloqueo o un ejercicio de gym. Tu entrenador lo ve lento y te deja comentarios con el segundo exacto.'),
-        h('div', { class: 'cluster' }, h('button', { type: 'button', class: 'btn primary', disabled: ctx.readonly ? true : null, onclick: () => uploadSheet(me) }, ic('upload', 18), 'Mandar un video')),
+        h('div', { class: 'cluster' }, h('button', { type: 'button', class: 'btn primary', disabled: ctx.readonly ? true : null, onclick: () => uploadSheet(me) }, ic('upload', 18), 'Mandar un video'),
+          h('a', { class: 'btn', href: '#/comparar' }, ic('video', 18), 'Comparar dos videos')),
         h('p', { class: 'row-sub', style: { margin: 0 } }, 'Solo lo ven tú y tu entrenador. Se queda hasta que tu entrenador lo borra.')),
       me ? videosOf(me) : null) };
   }

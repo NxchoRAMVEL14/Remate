@@ -94,7 +94,10 @@ export function weeklySheet() {
 // Tarjeta para jugador (Inicio y Retos) y entrenador (Ruta).
 export function weeklyCard({ coach = false, me = null, compact = false } = {}) {
   const ids = weeklyIds();
-  if (!ids.length) return coach ? h('div', { class: 'cluster' }, h('button', { class: 'btn sm', type: 'button', onclick: weeklySheet }, ic('star', 16), 'Elegir retos de la semana')) : null;
+  if (!ids.length) return coach ? h('div', { class: 'stack' }, h('div', { class: 'cluster' }, h('button', { class: 'btn sm', type: 'button', onclick: weeklySheet }, ic('star', 16), 'Elegir retos de la semana'),
+    h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { const on = settings().auto_reto !== false; saveSettings({ auto_reto: !on }); toast(on ? 'Reto automático apagado' : 'Reto automático prendido'); } },
+      settings().auto_reto !== false ? 'Apagar el reto automático' : 'Prender el reto automático')),
+    h('p', { class: 'row-sub', style: { margin: 0 } }, settings().auto_reto !== false ? 'Si no eliges, a cada jugador le sale un reto automático de su nivel que cambia cada lunes (sin el bono de XP).' : 'Reto automático apagado: si no eliges, tus jugadores no ven reto de la semana.')) : null;   // v3.43
   const list = ids.map((id) => CHALLENGE_BY_ID[id]);
   const fitsMe = (c) => !me || (c.levels[0] <= me.level && me.level <= c.levels[1]);
   return h(compact ? 'a' : 'section', { class: 'panel stack wk-card', ...(compact ? { href: '#/ruta/retos', style: { textDecoration: 'none', color: 'inherit' } } : {}) },

@@ -25,6 +25,8 @@ import { PTESTS, testTrend } from '../content/gym.js';
 
 const getEx = (id) => getExercise(id, state.data.customEx);
 
+import { goalsSection } from './metas.js';
+import { streakCard, autoRetoCard, groupResultCard } from './inicio-extra.js';
 export default function inicio(ctx) {
   const me = ctx.me;
   if (!me) return { title: 'Inicio', el: h('div', { class: 'page' }, empty('Tu cuenta ya no está ligada a un jugador', 'Pasa cuando tu entrenador generó un código nuevo o cambió tus datos. Pídele tu código actual y vuelve a entrar.',
@@ -39,7 +41,10 @@ export default function inicio(ctx) {
     rpeCard(me, { readonly: ctx.readonly }) || retroCard(me, ctx),
     isStaff() ? h('a', { class: 'labcard', href: '#/asistir' }, h('span', { class: 'lc-ic' }, ic('clipboard-check', 26)),
       h('span', { class: 'lc-t' }, h('strong', {}, 'Modo capitán'), h('span', {}, 'Pasa lista y captura los partidos del equipo.')), ic('chevron-right', 20)) : null,
-    playerCard(me, stats));
+    playerCard(me, stats),
+    groupResultCard(me),   // v3.43: cómo le fue a tu grupo
+    streakCard(me),        // v3.43: rachas
+    goalsSection(me));   // v3.42: mis metas
 
 
   // próximo entrenamiento publicado
@@ -89,7 +94,7 @@ export default function inicio(ctx) {
   }
 
   // retos de la semana (v3.22)
-  { const wk = weeklyCard({ me, compact: true }); if (wk) el.append(wk); }
+  { const wk = weeklyCard({ me, compact: true }); if (wk) el.append(wk); else { const ar = autoRetoCard(me, { readonly: ctx.readonly }); if (ar) el.append(ar); } }   // v3.43: reto automático de su nivel
 
   // lesiones (v3.23): su regreso si está lesionado; si no, el botón para reportar una molestia
   if (sql323Ready()) {

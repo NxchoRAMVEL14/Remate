@@ -15,6 +15,8 @@ import { sectionTitle, note, empty, field, options, jersey, unitSeg } from './ui
 import { lineChart } from './chart.js';
 import { calItemSheet } from './sheets-session.js';
 import { shareSheet, shareBtn, packRoutine, unpackRoutine, routineLink, routineText, firstName } from './compartir.js';
+import { dayMap, dayHits, loggedHits, weekMapCard, planTarget, inWeekOf } from './mapa-muscular.js';   // v3.44
+import { MUSCLES, exHits } from '../content/fit.js';
 
 // ---------- datos ----------
 const KEY = { mine: (id) => `remate.gym.mine.${id}`, use: (id) => `remate.gym.use.${id}`, draft: (id) => `remate.gym.draft.${id}`, none: (id) => `remate.gym.none.${id}` };
@@ -123,6 +125,7 @@ function dayCard(day, { pid, canLog }) {
     h('p', { class: 'row-sub', style: { margin: 0 } }, `${day.focus}. ${plural(day.items.length, 'ejercicio', 'ejercicios')}.`),
     h('details', { class: 'gx-sub' }, h('summary', {}, h('strong', {}, 'Calentamiento, 10 min')), h('ol', { class: 'plain' }, WARMUP.map((x) => h('li', {}, x)))),
     h('div', { class: 'rows' }, day.items.map((rx, i) => exItem(GYM_BY_ID[rx.ex], { rx, last: pid ? lastFor(pid, rx.ex) : undefined, n: i + 1 }))),
+    h('details', { class: 'gx-sub' }, h('summary', {}, h('strong', {}, 'Músculos de este día'), h('span', { class: 'row-sub' }, ` · ${directOf(day.items)}`)), dayMap(day.items, { title: `Músculos del día ${day.key}` })),   // v3.44
     h('details', { class: 'gx-sub' }, h('summary', {}, h('strong', {}, 'Para terminar, 5 min')), h('ul', { class: 'plain' }, COOLDOWN.map((x) => h('li', {}, x)))),
     canLog ? h('div', { class: 'cluster' }, h('a', { class: 'btn ball', href: `#/gym/registrar/${day.key}/activo` }, ic('play', 18), 'Modo activo'),
       h('a', { class: 'btn primary', href: `#/gym/registrar/${day.key}` }, ic('check', 18), `Registrar el día ${day.key}`)) : null);
@@ -154,11 +157,23 @@ function weekChips(r) {
     h('p', { class: 'row-sub', style: { margin: 0 } }, train.length ? `Propuesta según tus días de entreno (${train.map((d) => DAYS_LONG[d]).join(' y ')}). Muévelos si te conviene, pero deja al menos un día entre dos días de pierna.` : 'Muévelos si te conviene, pero deja al menos un día entre dos días de pierna.'));
 }
 
-function routineBlock(r, { pid, canLog, me }) {
+// v3.44: músculos directos de un día, en texto corto.
+function directOf(items) {
+  const direct = new Set(items.flatMap((rx) => Object.entries(exHits(rx.ex)).filter(([, w]) => w === 1).map(([m]) => m)));
+  return [...direct].map((m) => MUSCLES[m]).join(', ') || 'potencia y tronco';
+}
+const mmUi = {};
+function routineBlock(r, { pid, canLog, me, ui = mmUi }) {
+  const planned = dayHits(r.days.flatMap((d) => d.items.map((rx) => ({ ex: rx.ex, sets: rx.sets }))));
+  const ws = weekStart(todayStr());
+  const logged = pid ? loggedHits(gymLogsOf(pid).filter((l) => inWeekOf(l.done_on, ws)).map((l) => l.sets || [])) : null;
   return h('div', { class: 'stack' },
     r.notes.map((t) => note(t)),
     me !== undefined ? gameNote(me) : null,
     h('section', { class: 'stack' }, sectionTitle('Tu semana'), weekChips(r)),
+    // v3.44: mapa muscular de la semana. Sin jugador (vista del entrenador al armar), solo el plan.
+    logged ? weekMapCard({ planned, logged, target: planTarget(planned), ui, title: 'Tu semana por músculo',
+      note: h('p', { class: 'row-sub', style: { margin: 0 } }, '«En tu rango» quiere decir que vas cerca de lo que trae tu rutina en una semana. Las series de un ejercicio que trabaja ese músculo de apoyo cuentan la mitad.') }) : null,
     r.days.map((d) => dayCard(d, { pid, canLog })));
 }
 
@@ -315,7 +330,7 @@ function routineTab(ctx, me, canLog) {
           ls.del(KEY.mine(me.id)); ls.set(KEY.none(me.id), '1'); ls.del(KEY.use(me.id)); toast('Rutina borrada'); ctx.rerender();
         } }, ic('trash-2', 16), 'Borrar mi rutina') : null),
       r.custom ? note('Rutina personalizada por ti.') : null),
-    routineBlock(r, { pid: me.id, canLog, me }),
+    routineBlock(r, { pid: me.id, canLog, me, ui }),
     readPanel(), rulesPanel());
 }
 
