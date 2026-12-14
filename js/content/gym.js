@@ -918,6 +918,17 @@ export const WARMUP = [
   'Activación: puente de glúteo (10) y rotación externa con liga (12 por brazo).',
   'Antes del primer ejercicio con peso: 1 o 2 series ligeras de prueba.',
 ];
+// v3.43: calentamiento de pierna (días con pierna o saltos). Progresión de uso común antes de cargar rodilla y tobillo:
+// calor general → movilidad de tobillo y cadera → activación de glúteo → rodilla con poco peso → saltos de menos a más.
+export const LEG_WARMUP = [
+  '3 minutos de cardio suave: bicicleta, trote o cuerda despacio.',
+  'Tobillo: rodilla a la pared sin despegar el talón (10 por pierna) y elevación de talones (15).',
+  'Cadera: 90/90 (6 por lado) y zancada hacia atrás con giro del tronco (5 por lado).',
+  'Glúteo: puente (10) y caminata lateral con liga en las rodillas (10 pasos por lado).',
+  'Rodilla: sentadilla lenta a una caja o banca (8) y 20 segundos de sentadilla contra la pared.',
+  'Saltos de menos a más: 10 saltitos en el lugar, luego 3 saltos al 50%, 3 al 75% y 2 al 90%, cayendo suave con rodillas hacia afuera.',
+  'Antes del primer ejercicio con peso: 1 o 2 series ligeras de prueba.',
+];
 export const COOLDOWN = ['3 a 5 minutos caminando y respirando tranquilo.', 'Estiramiento suave de pantorrilla, cadera y pecho, 30 segundos cada uno.'];
 
 export const READ = [

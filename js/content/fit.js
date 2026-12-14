@@ -5,7 +5,7 @@ import { fromKg, unitLabel, incIn } from '../peso.js';
 import { GYM, NEED, TIER, topReps, lowReps } from './gym.js';
 import { MAQ } from './maquinas.js';
 import { musOf, MUS_BY } from './musculos.js';
-import { todayStr, addDays, diffDays } from '../util.js';
+import { todayStr, addDays, diffDays, plural } from '../util.js';
 
 const X = (o) => ({ safety: '', side: false, each: false, adult: true, ...o });
 
@@ -490,9 +490,24 @@ export function normFit(d) {
   o.stepsGoal = Math.min(20000, Math.max(3000, Math.round(Number(o.stepsGoal) || 8000)));
   o.vbAuto = o.vbAuto !== false;
   o.plan = o.plan === 'rota' ? 'rota' : 'auto';   // v3.25: «rota» = cambia cada semana
+  o.focus = [...new Set(Array.isArray(o.focus) ? o.focus.filter((k) => FOCUS[k]) : [])].slice(0, 2);   // v3.44: zonas de enfoque (máximo 2)
   if (o.plan === 'rota') { Object.assign(o, normRota(o)); o.days = o.gymWd.length; }
   return o;
 }
+
+// v3.44: zonas de enfoque. Cada una: músculos que cuenta, patrón del ejercicio extra que se agrega una vez a la semana
+// y si es de torso o de pierna (para ponerlo en un día que ya trabaja esa parte). Para el «verte ancho»: hombro → elevación lateral.
+export const FOCUS = {
+  hombro: { name: 'Hombros', mus: ['hombro'], extra: 'lat', part: 'upper' },
+  espalda: { name: 'Espalda', mus: ['espalda', 'trapecio'], extra: 'row', part: 'upper' },
+  pecho: { name: 'Pecho', mus: ['pecho'], extra: 'fly', part: 'upper' },
+  brazos: { name: 'Brazos', mus: ['biceps', 'triceps'], extra: 'bi', part: 'upper' },
+  abdomen: { name: 'Abdomen', mus: ['abdomen'], extra: 'core', part: 'any' },
+  gluteo: { name: 'Glúteos', mus: ['gluteo'], extra: 'glute', part: 'lower' },
+  pierna: { name: 'Piernas', mus: ['cuadriceps', 'isquios'], extra: 'quad', part: 'lower' },
+  pantorrilla: { name: 'Pantorrillas', mus: ['pantorrilla'], extra: 'calf', part: 'lower' },
+};
+export const focusText = (keys = []) => keys.map((k) => FOCUS[k]?.name.toLowerCase()).filter(Boolean).join(' y ');
 
 // Cuántos días pesados de pierna caben según el voleibol de la semana (entrenos + partidos).
 export const legHeavyCap = (vb) => (vb >= 5 ? 1 : vb >= 3 ? 2 : 3);
@@ -511,6 +526,7 @@ export function buildFit(raw, vb = 0, { today = todayStr(), week = null } = {}) 
   let heavyLegs = 0;
   // Saltos: con 3 o más días de voleibol ya saltas mucho en la cancha; se dejan solo en «Fuerza y salto», un día.
   let powLeft = spec.goal === 'fuerza' ? (vb >= 3 ? 1 : 2) : vb >= 3 ? 0 : spec.goal === 'salud' ? 0 : 1;
+  const focusAdded = { sets: 0, min: 0, extra: new Set() };   // v3.44
   const pickEx = (pat, used, role) => {
     for (let p = pat, guard = 0; p && guard < 4; p = FALLBACK[p], guard++) {
       const ids = rot ? ROT_ONLY[p] || [...new Set([...(ORDER[p] || []), ...(ROT_EXTRA[p] || [])])] : ORDER[p] || [];
@@ -561,12 +577,45 @@ export function buildFit(raw, vb = 0, { today = todayStr(), week = null } = {}) 
       it.sets += 1;
       if (dayMinutes(items) > spec.minutes + 3) { it.sets -= 1; break; }
     }
+    // v3.44: zonas de enfoque. +1 serie al ejercicio que trabaja directo esa zona (hasta 5) y, una vez a la semana,
+    // un ejercicio extra de esa zona en un día que ya trabaja esa parte del cuerpo. La sesión se alarga (no se quita nada).
+    const before = dayMinutes(items);
+    for (const fk of spec.focus) {
+      const f = FOCUS[fk];
+      if (light && f.part === 'lower') continue;   // el día ligero de pierna sigue ligero por tu voleibol
+      const direct = items.filter((it) => it.role !== 'pow' && f.mus.some((m) => (HITS[it.pat] || {})[m] === 1)).sort((a, b) => a.sets - b.sets)[0];
+      if (direct && direct.sets < 5) { direct.sets += 1; focusAdded.sets += 1; }
+    }
     items = items.map(({ p, ...rx }) => rx);
-    return { key: String.fromCharCode(65 + i), name: bp.name, focus: bp.focus, kind: bp.kind, light, items, min: dayMinutes(items), ...(rot ? { wd } : {}) };
+    return { key: String.fromCharCode(65 + i), name: bp.name, focus: bp.focus, kind: bp.kind, light, items, min: dayMinutes(items), base: before, ...(rot ? { wd } : {}) };
   });
+  // v3.44: el ejercicio extra de cada zona, en el día que ya trabaja esa parte y todavía no tiene ese tipo de ejercicio.
+  for (const fk of spec.focus) {
+    const f = FOCUS[fk];
+    const ok = days.filter((d) => (f.part === 'any' || (f.part === 'upper' ? d.kind !== 'lower' : d.kind !== 'upper')) && !(d.light && f.part === 'lower'));
+    const d = ok.find((x) => !x.items.some((it) => it.pat === f.extra)) || ok[0];
+    if (!d) continue;
+    // El primero de la lista que haya donde entrenas y que no tengas ya esa semana (en el gym, mejor sin ligas).
+    const dayUsed = new Set(d.items.map((it) => it.ex)), weekUsed = new Set(days.flatMap((x) => x.items.map((it) => it.ex)));
+    const gymPlace = spec.place === 'completo' || spec.place === 'basico';
+    let got = null;
+    for (let p = f.extra, guard = 0; p && !got && guard < 3; p = FALLBACK[p], guard++) {
+      const list = [...new Set([...(ORDER[p] || []), ...(ROT_EXTRA[p] || [])])].map((id) => FIT_BY_ID[id])
+        .filter((e) => e && fitAvailable(e, spec.place) && e.tier <= tierMax && !dayUsed.has(e.id));
+      const pref = gymPlace ? list.filter((e) => e.need !== 'liga') : list;
+      const ex = pref.find((e) => !weekUsed.has(e.id)) || list.find((e) => !weekUsed.has(e.id)) || pref[0] || list[0];
+      if (ex) got = { ex, pat: p };
+    }
+    if (!got) continue;
+    const rx = { ...prescribe(got.ex, 'acc', spec, d.light), pat: got.pat, focus: fk };
+    d.items.push(rx); focusAdded.sets += rx.sets;
+  }
+  for (const d of days) { d.min = dayMinutes(d.items); focusAdded.min = Math.max(focusAdded.min, d.min - d.base); delete d.base; }
+  // v3.44: aviso de las zonas de enfoque.
+  const fNote = spec.focus.length ? [`Zonas de enfoque: ${focusText(spec.focus)}. Les sumé ${plural(focusAdded.sets, 'serie', 'series')} a la semana${focusAdded.min ? `; tus días duran hasta ${focusAdded.min} min más` : ''}.${spec.focus.some((k) => FOCUS[k].part === 'lower') && days.some((d) => d.light) ? ' El día ligero de pierna no cambia, por tu voleibol.' : ''}`] : [];
   if (rot) {
     const volume = weeklyVolume(days);
-    return { spec, vb, n: days.length, days, volume, rota: rot, notes: rotaNotes(spec, vb, days, volume, rot) };
+    return { spec, vb, n: days.length, days, volume, rota: rot, focusAdded: focusAdded.sets, notes: [...fNote, ...rotaNotes(spec, vb, days, volume, rot)] };
   }
   // v3.13: rutina personalizada (los días y ejercicios que el adulto editó a mano).
   if (Array.isArray(spec.custom) && spec.custom.length) {
@@ -575,11 +624,12 @@ export function buildFit(raw, vb = 0, { today = todayStr(), week = null } = {}) 
       const v = weeklyVolume(cd);
       return { spec, vb, n: cd.length, days: cd, volume: v, custom: true,
         notes: ['Rutina personalizada: los días y ejercicios los elegiste tú. Las series por semana de abajo te dicen si alcanzas lo que pide tu objetivo. Con «Volver a la de Remate» regresas a la automática.',
+          ...(spec.focus.length ? [`Tus zonas de enfoque (${focusText(spec.focus)}) solo cambian la rutina de Remate; en la personalizada tú decides las series. El mapa de abajo te dice si esas zonas van bien.`] : []),
           ...(vb > 0 ? ['Separa el gym y el voleibol al menos 3 horas si puedes, y no hagas pierna pesada el día antes de un partido.'] : [])] };
     }
   }
   const volume = weeklyVolume(days);
-  return { spec, vb, n: days.length, days, volume, notes: fitNotes(spec, vb, days, volume) };
+  return { spec, vb, n: days.length, days, volume, focusAdded: focusAdded.sets, notes: [...fNote, ...fitNotes(spec, vb, days, volume)] };
 }
 
 // ---------- rutina personalizada y sesión libre (v3.13) ----------
@@ -587,6 +637,17 @@ export function buildFit(raw, vb = 0, { today = todayStr(), week = null } = {}) 
 const SLOT_OF = {};
 for (const [pat, ids] of [...Object.entries(ORDER), ...Object.entries(ROT_EXTRA)]) for (const id of ids) if (!SLOT_OF[id] && !FIT_BY_ID[id]?.slot) SLOT_OF[id] = pat;
 for (const e of FIT_EX) if (e.slot) SLOT_OF[e.id] = e.slot;
+// v3.44: músculos que trabaja cada ejercicio (para el mapa muscular de Remate Fit y del gym del equipo).
+// Primero su patrón de la rutina; si no tiene, el de «Armar por músculos»; si tampoco, uno parecido según su tipo.
+const COARSE = { empuje: 'hpush', pecho: 'hpush', jalon: 'vpull', remo: 'row', hombro: 'vpush', biceps: 'bi', brazo: 'bi', triceps: 'tri', tronco: 'core',
+  rodilla: 'sq', pierna: 'sq', cuadriceps: 'quad', unipodal: 'uni', cadera: 'hinge', isquios: 'ham', gluteo: 'glute', aductor: 'abd', pantorrilla: 'calf' };
+export function slotOf(id) {
+  const ex = FIT_BY_ID[id]; if (!ex) return null;
+  const mk = musOf(id)[0];
+  return SLOT_OF[id] || ex.slot || (mk ? MUS_BY[mk].pat : null) || COARSE[ex.pat] || null;
+}
+export const hitsOf = (pat) => HITS[pat] || {};
+export const exHits = (id) => HITS[slotOf(id)] || {};
 const cleanRx = (rx) => {
   const ex = FIT_BY_ID[rx?.ex]; if (!ex) return null;
   const sets = Math.min(10, Math.max(1, Math.round(Number(rx.sets) || 3)));
