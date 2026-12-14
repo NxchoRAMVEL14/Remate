@@ -4,7 +4,7 @@
 // 3.5 s contesta con lo guardado y actualiza por detrás. Los datos (Supabase) nunca pasan por aquí: los guarda la
 // app en el celular y sube los cambios cuando vuelve la señal.
 // El nombre lleva la versión de js/version.js: al subir una versión nueva, cámbialo aquí también.
-const CACHE = 'remate-v3.41.0';
+const CACHE = 'remate-v3.44.0';
 // ASSETS: la lista la genera scripts/assets (no la edites a mano).
 // ASSETS:BEGIN
 const ASSETS = [
@@ -109,7 +109,9 @@ const ASSETS = [
   "./js/views/entrenos.js",
   "./js/views/fit-bascula.js",
   "./js/views/fit-comida.js",
+  "./js/views/fit-fuerza.js",
   "./js/views/fit-graficas.js",
+  "./js/views/fit-semana.js",
   "./js/views/fit.js",
   "./js/views/frase.js",
   "./js/views/gate.js",
@@ -119,6 +121,7 @@ const ASSETS = [
   "./js/views/importar.js",
   "./js/views/imprimir.js",
   "./js/views/infografia.js",
+  "./js/views/inicio-extra.js",
   "./js/views/inicio.js",
   "./js/views/jugador.js",
   "./js/views/jugadores.js",
@@ -127,9 +130,11 @@ const ASSETS = [
   "./js/views/lab-vision.js",
   "./js/views/lab.js",
   "./js/views/lesiones.js",
+  "./js/views/mapa-muscular.js",
   "./js/views/mas.js",
   "./js/views/medir.js",
   "./js/views/mejoras.js",
+  "./js/views/metas.js",
   "./js/views/multigrupo.js",
   "./js/views/panel.js",
   "./js/views/partido-capture.js",
@@ -159,6 +164,7 @@ const ASSETS = [
   "./js/views/torneos.js",
   "./js/views/ui.js",
   "./js/views/video-dibujo.js",
+  "./js/views/video-lado.js",
   "./vendor/supabase.js",
 ];
 // ASSETS:END

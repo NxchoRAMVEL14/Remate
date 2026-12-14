@@ -1511,3 +1511,51 @@ body.act-on { overflow: hidden; }
 @media (max-width: 420px) { .lib-top { grid-template-columns: 1fr; } }
 .step-bar { margin-top: 8px; align-items: center; }
 .step-bar .step-lbl { margin-left: auto; }
+
+/* v3.42 Metas y video lado a lado */
+.goal-card { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.goal-card.done { opacity: .85; }
+.goal-bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.goal-bar > span { display: block; height: 100%; background: var(--ball); border-radius: inherit; }
+.goal-card.done .goal-bar > span { background: var(--ok); }
+.vl-grid { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+.vl-slot { padding: 8px; gap: 6px; }
+.vl-slot .cluster { gap: 4px; }
+.vl-slot .btn { padding-inline: 8px; }
+.vl-slot select { max-width: 100%; font-size: .85rem; }
+.vl-frame { background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 3 / 4; display: grid; place-items: center; }
+@media (min-width: 700px) { .vl-frame { aspect-ratio: 16 / 10; } }
+.vl-video { width: 100%; height: 100%; object-fit: contain; }
+.vl-time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .85rem; }
+
+/* v3.43 App del jugador y Fit */
+.streak-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.streak-tile { display: grid; gap: 2px; padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.streak-n { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-display); font-size: 2rem; line-height: 1; color: var(--ball-on, var(--ink)); }
+.streak-n svg { color: #e8742a; }
+.grp-res li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; }
+.ld-svg .jp-c { fill: var(--court); } .ld-svg .jp-p { fill: var(--ball); } .ld-svg .jp-g { fill: var(--ok); }
+.ld-key.jc { background: var(--court); } .ld-key.jp { background: var(--ball); } .ld-key.jg { background: var(--ok); }
+
+/* v3.44 Mapa muscular */
+.mm { display: grid; gap: 6px; justify-items: center; }
+.mm-svg { width: 100%; max-width: 330px; height: auto; display: block; }
+.mm-body { fill: var(--surface-2); stroke: var(--line); stroke-width: 0.8; }
+.mm-z { fill: color-mix(in srgb, var(--ink) 10%, var(--surface-2)); stroke: var(--surface); stroke-width: 0.8; transition: fill .2s; }
+.mm-z.mm-d1, .mm-z.mm-ok { fill: var(--ball); }
+.mm-z.mm-d2 { fill: color-mix(in srgb, var(--ball) 45%, var(--surface-2)); }
+.mm-z.mm-low { fill: color-mix(in srgb, var(--ball) 35%, var(--surface-2)); stroke: var(--warn); stroke-dasharray: 2 1.5; }
+.mm-z.mm-hi { fill: #e8742a; }
+.mm-t { font-size: 8px; fill: var(--ink-2); font-family: var(--font-body, inherit); }
+.mm-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: .85rem; color: var(--ink-2); }
+.mm-key { display: inline-flex; align-items: center; gap: 6px; }
+.mm-key i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; background: color-mix(in srgb, var(--ink) 10%, var(--surface-2)); }
+.mm-key i.mm-d1, .mm-key i.mm-ok { background: var(--ball); }
+.mm-key i.mm-d2 { background: color-mix(in srgb, var(--ball) 45%, var(--surface-2)); }
+.mm-key i.mm-low { background: color-mix(in srgb, var(--ball) 35%, var(--surface-2)); outline: 1.5px dashed var(--warn); }
+.mm-key i.mm-hi { background: #e8742a; }
+.mm-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.fit-score { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.fit-score .n { font-family: var(--font-display); font-size: 3rem; line-height: 1; color: var(--ink); }
+.fit-score-bar { display: grid; grid-template-columns: 7.5rem 1fr 3.2rem; gap: 8px; align-items: center; font-size: .9rem; }
+.fit-score-bar .fit-bar { height: 10px; }
