@@ -47,7 +47,65 @@ export function parseScale(text) {
   const st = parseSteps(text); if (st != null) out.pasos = st;
   // v3.19: apps con composición completa (OKOK y parecidas): peso sin grasa, grasa visceral, metabolismo y músculo esquelético.
   if (/peso sin grasa|grado de obesidad|edad metabolica|esqueletic|fat.?free|visceral/.test(lines.join(' '))) Object.assign(out, parseFull(lines, out));
+  if (/\((?:%|kg)\)/.test(lines.join(' '))) fixUnitLabels(lines, out);   // v3.46: «Grasa(%) 31.7» (vista Detalles de OKOK)
   return out;
+}
+
+// v3.46: apps que ponen la unidad en la etiqueta y el número sin unidad: «Grasa(%) 31.7», «Peso sin grasa(Kg) 72,31»,
+// «Peso de la masa muscular 38,0 / esquelética(Kg)». Luego se comprueba con cuentas, porque el lector confunde
+// algunos números (72,31 → 12,31): peso sin grasa = peso × (1 − grasa); músculo esquelético en kg = peso × su %.
+const DIGIT_SWAP = { 1: ['7'], 7: ['1'], 2: ['3'], 3: ['2'], 5: ['6'], 6: ['5'], 0: ['8'], 8: ['0', '3'] };
+function digitVariants(v) {
+  const t = String(v), out = new Set([v]);
+  for (let i = 0; i < t.length; i++) for (const c of DIGIT_SWAP[t[i]] || []) out.add(Number(t.slice(0, i) + c + t.slice(i + 1)));
+  return [...out];
+}
+function unitVal(lines, label, ok, avoid = null) {
+  for (const ln of lines) {
+    if (!label.test(ln) || (avoid && avoid.test(ln))) continue;
+    const xs = [...ln.slice(ln.search(label)).matchAll(/(?<![\d/:.])(\d{1,4}(?:\.\d{1,2})?)(?![\d/:])/g)].map((m) => Number(m[1])).filter(ok);
+    if (xs.length) return xs[0];
+  }
+  return null;
+}
+function fixUnitLabels(lines, out) {
+  const kg = out.kg; if (!(kg > 0)) return;
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const g = unitVal(lines, /grasa\s*\(\s*%|grasa corporal\s*\(\s*%|body fat\s*\(\s*%/, (v) => v >= 3 && v <= 70, /visceral|peso de grasa|masa grasa/);
+  const ffmRead = unitVal(lines, /peso sin grasa|masa libre de grasa|fat.?free/, (v) => v >= 1 && v <= 250);
+  const fatKg = unitVal(lines, /peso de grasa|masa grasa/, (v) => v >= 1 && v <= 150);
+  // Si están el peso sin grasa y la grasa en kg, y juntos dan el peso (probando variantes de sus dígitos), esos mandan.
+  if (ffmRead != null && fatKg != null) {
+    for (const v of digitVariants(ffmRead)) for (const f of digitVariants(fatKg)) {
+      if (v < kg && Math.abs(v + f - kg) <= 0.6 && (g == null || Math.abs((1 - v / kg) * 100 - g) <= 1)) { out.ffm = r2(v); out.grasa = r1((1 - v / kg) * 100); out.ffmCalc = false; return fixSmm(lines, out, kg); }
+    }
+  }
+  // El % de grasa: el leído con su etiqueta; si no, el que sale del peso y el peso sin grasa (si cuadran).
+  let grasa = g ?? out.grasa ?? null;
+  if (grasa == null && ffmRead != null && ffmRead < kg) grasa = r1((1 - ffmRead / kg) * 100);
+  if (grasa == null) return;
+  const expFfm = kg * (1 - grasa / 100);
+  // El peso sin grasa leído, o una variante de sus dígitos, si cuadra con el peso y el % (±0.6 kg); si no, la cuenta.
+  const okFfm = ffmRead == null ? null : digitVariants(ffmRead).find((v) => Math.abs(v - expFfm) <= 0.6);
+  let ffm = okFfm ?? null;
+  if (ffm == null && fatKg != null) { const okFat = digitVariants(fatKg).find((v) => Math.abs(v - kg * grasa / 100) <= 0.6); if (okFat != null) ffm = kg - okFat; }
+  if (ffm == null) ffm = expFfm;
+  out.ffm = r2(ffm); out.grasa = r1(grasa); out.ffmCalc = okFfm == null;
+  fixSmm(lines, out, kg);
+}
+function fixSmm(lines, out, kg) {
+  // Músculo esquelético: su % por el peso, comparado con los kg leídos.
+  const smmPct = unitVal(lines, /porcentaje de masa muscular|masa muscular esquelet\w*\s*\(\s*%|skeletal muscle\s*\(\s*%/, (v) => v >= 15 && v <= 60);
+  const smmKg = unitVal(lines, /peso de la masa muscular|masa muscular esquelet\w*\s*\(\s*kg|skeletal muscle mass/, (v) => v >= 5 && v <= 90);
+  if (smmPct != null) {
+    const exp = kg * smmPct / 100, okKg = smmKg == null ? null : digitVariants(smmKg).find((v) => Math.abs(v - exp) <= 0.4);
+    out.smm = r1(okKg ?? exp);
+  } else if (smmKg != null) out.smm = r1(smmKg);
+  // Músculo total en kg («Peso muscular(Kg)»).
+  const musKg = unitVal(lines, /peso muscular|masa muscular\s*\(\s*kg/, (v) => v >= 15 && v <= 150, /esquelet/);
+  if (musKg != null && musKg < kg) { out.musculo = r1(musKg); delete out.musculoPct; }
+  // Grasa visceral y metabolismo con la etiqueta de unidad no cambian; si faltan, se buscan.
+  if (out.visc == null) { const v = unitVal(lines, /grasa visceral|visceral/, (x) => x >= 1 && x <= 59); if (v != null) out.visc = v; }
 }
 
 // v3.19: el lector a veces confunde 3 con 2 en las letras redondas de algunas apps. Se prueban esas

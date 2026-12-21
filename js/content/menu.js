@@ -49,9 +49,11 @@ function baseScore(r, T, prefs, likes) {
 }
 
 // Arma la semana. prefs: { diet, likes, dislikes, eco, batch }.
-export function buildMenu(plan, prefs, seed = Date.now() % 1e9, made = '') {
+// v3.46: prev = el menú de la semana pasada (sus recetas cuentan como ya usadas, para no repetir semana tras semana).
+export function buildMenu(plan, prefs, seed = Date.now() % 1e9, made = '', prev = null) {
   const rnd = rng(seed), T = slotTargets(plan), likes = wordsOf(prefs.likes);
   const used = {};
+  for (const d of prev?.days || []) for (const s of Object.values(d)) if (s?.id) used[s.id] = (used[s.id] || 0) + 0.5;
   const days = [];
   for (let d = 0; d < 7; d++) {
     const day = {}, today = new Set();
@@ -73,7 +75,7 @@ export function buildMenu(plan, prefs, seed = Date.now() % 1e9, made = '') {
     }
     days.push(day);
   }
-  return { v: 1, seed, made, meals: plan.n.meals, days };
+  return { v: 1, seed, made, meals: plan.n.meals, days, kcal: plan.t.kcal, p: plan.t.p };   // v3.46: con qué plan se armó
 }
 
 // Otras opciones para una comida (las más parecidas en calorías y proteína).
