@@ -12,6 +12,8 @@ import { note, field, options, empty } from './ui.js';
 import { profOf, saveProf, upsertDay, fitLogsOf, specOf, vbOf } from './fit.js';
 import { shareSheet, shareBtn, firstName } from './compartir.js';
 import { buildMenu, alternatives, slotComplete, dayMacros, menuPicks, menuFits, WEEKDAYS, WD_SHORT, wordsOf, hasAny } from '../content/menu.js';
+import { monthCard, monthName } from './fit-mes.js';   // v3.46
+import { weekStart } from '../lab-calc.js';
 
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
 const fmtN = (n) => Math.round(n).toLocaleString('es-MX');
@@ -123,6 +125,7 @@ function setupForm(me, cur, done) {
   const dislikes = h('input', { type: 'text', value: n.dislikes, placeholder: 'Ej. fresa, kiwi, guayaba', 'aria-label': 'Lo que no te gusta' });
   const [eco, ecoL] = chk(n.eco, 'Prefiero recetas económicas', '(el menú les da prioridad)');
   const [batch, batchL] = chk(n.batch, 'Cocino un día antes', '(la comida se repite 2 días seguidos en el menú)');
+  const [autoM, autoML] = chk(profOf(me.id)?.data?.autoMenu !== false, 'Menú del mes: armarlo solo cada lunes', '(y con tu revisión del mes; lo que cambiaste con «Cambiar» dura esa semana)');   // v3.46
   const timesBox = h('div', { class: 'grid' });
   const timeIns = {};
   const drawTimes = () => {
@@ -142,7 +145,7 @@ function setupForm(me, cur, done) {
     field('Qué tan rápido', rate, 'Para bajar grasa (para ganar músculo: 5, 10 o 15% más). Más rápido = más hambre y más riesgo de perder músculo: con «Rápido», come toda tu proteína y no dejes las pesas.'),
     field('Meta de % de grasa (opcional)', fatGoal, 'Con ella Remate calcula a qué peso llegarías sin perder músculo.'),
     h('div', { class: 'grid' }, field('Me gusta', likes, 'Separado por comas.'), field('No me gusta', dislikes, 'El menú no los usa.')),
-    ecoL, batchL,
+    ecoL, batchL, autoML,
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'A qué hora comes'), timesBox, h('span', { class: 'row-sub' }, 'Si entrenas a mediodía, la comida después del gym es tu comida de recuperación.')),
     h('p', { class: 'row-sub', style: { margin: 0 } }, `Edad: ${age} años (de tu fecha de nacimiento). Entrenos: los de tu rutina, tu cardio, tu voleibol y los entrenos que das.`),
     h('button', { type: 'button', class: 'btn primary', onclick: () => {
@@ -155,7 +158,7 @@ function setupForm(me, cur, done) {
       if (fg != null && !(fg >= 6 && fg <= 40)) { toast('La meta de grasa va de 6 a 40%'); return; }
       const mealTimes = {}; for (const [k] of MEAL_SETS[Number(meals.value)]) if (timeIns[k]?.value) mealTimes[k] = timeIns[k].value;
       saveProf(me.id, { nutri: true, sex: sex.value, cm: Math.round(c), meals: Number(meals.value), occupation: occ.value, diet: { veg: veg.checked, noDairy: nd.checked, noGluten: ng.checked }, hideNumbers: hide.checked,
-        rate: rate.value, fatGoal: fg, likes: likes.value.trim().slice(0, 200), dislikes: dislikes.value.trim().slice(0, 200), eco: eco.checked, batch: batch.checked, mealTimes: { ...(profOf(me.id)?.data?.mealTimes || {}), ...mealTimes } });
+        rate: rate.value, fatGoal: fg, likes: likes.value.trim().slice(0, 200), dislikes: dislikes.value.trim().slice(0, 200), eco: eco.checked, batch: batch.checked, autoMenu: autoM.checked, mealTimes: { ...(profOf(me.id)?.data?.mealTimes || {}), ...mealTimes } });
       toast('Listo: ya tienes tu plan de comida'); done?.();
     } }, ic('check', 18), cur ? 'Guardar' : 'Armar mi plan'));
 }
@@ -212,6 +215,7 @@ function planView(ctx, me, canEdit) {
     canEdit ? h('div', { class: 'cluster' }, shareBtn(() => foodShare(me, plan), 'Compartir o imprimir mi plan')) : null,
     sug && canEdit ? h('div', { class: 'note info stack' }, h('span', {}, `${sug.why} Sugerencia: ${sug.kcal > 0 ? 'sube' : 'baja'} ${Math.abs(sug.kcal)} kcal al día.`),
       h('button', { type: 'button', class: 'btn sm', onclick: () => { saveProf(me.id, { kcalAdj: n.adj + sug.kcal }); toast('Plan ajustado'); } }, `Ajustar ${sug.kcal > 0 ? '+' : ''}${sug.kcal} kcal`)) : null,
+    monthCard(me, canEdit, { where: 'plan' }),   // v3.46: revisión del mes
     goalNote(plan, ratesOf(me)),
     t.floored ? note('Tu plan quedó en el mínimo seguro de calorías. Bajar más rápido te quitaría músculo y energía.', 'warn') : null,
     t.cPerKg < 3 && !hide ? note(`Tus carbohidratos quedan en ${t.cPerKg} g por kilo. Para entrenar fuerte conviene 3 a 5: si te sientes sin energía, súbelos (más cereal) aunque bajes más lento.`, 'warn') : null,
@@ -360,7 +364,7 @@ function menuView(ctx, me, canEdit) {
   const plan = planOf(me);
   if (!plan) return h('div', { class: 'stack' }, note('Falta tu peso o tu estatura para calcular el plan.', 'warn'));
   const n = plan.n, ui = ctx.ui, raw = profOf(me.id)?.data?.menu, menu = menuOf(me, plan);
-  const make = () => { saveProf(me.id, { menu: buildMenu(plan, prefsOf(n), Math.floor(Math.random() * 1e9), todayStr()) }); toast('Menú listo'); };
+  const make = () => { saveProf(me.id, { menu: { ...buildMenu(plan, prefsOf(n), Math.floor(Math.random() * 1e9), todayStr(), raw), wk: weekStart(todayStr()) } }); toast('Menú listo'); };
   if (!menu) return h('div', { class: 'stack' }, h('section', { class: 'panel stack' }, h('h2', {}, 'Tu menú de la semana'),
     h('p', { style: { margin: 0 } }, 'Remate arma 7 días de comidas con sus recetas a la medida de tu plan: elige las raciones para tus calorías y tu proteína, no usa lo que no te gusta, prefiere lo que te gusta y lo económico, y si cocinas un día antes, repite la comida 2 días seguidos.'),
     h('p', { class: 'row-sub', style: { margin: 0 } }, 'Cualquier comida la cambias por otra equivalente con «Cambiar». Lo que no te gusta y la hora de cada comida van en «Mi plan → Mis datos de comida».'),
@@ -398,7 +402,11 @@ function menuView(ctx, me, canEdit) {
         h('button', { type: 'button', class: 'btn sm ghost', onclick: () => swapSheet(me, plan, menu, md, m) }, ic('shuffle', 16), 'Cambiar'),
         date <= today ? h('button', { type: 'button', class: `btn sm ${done ? '' : 'ball'}`, onclick: () => toggleEat(m) }, ic(done ? 'rotate-ccw' : 'check', 16), done ? 'Desmarcar' : 'Me lo comí') : null) : null);
   };
+  // v3.46: menú del mes (se arma solo cada lunes y con tu revisión del mes).
+  const auto = profOf(me.id)?.data?.autoMenu !== false;
+  const wkN = Math.floor((Number(today.slice(8)) - 1) / 7) + 1;
   return h('div', { class: 'stack' },
+    h('p', { class: 'row-sub', style: { margin: 0 } }, auto ? `Menú de ${monthName(today.slice(0, 7))}, semana ${wkN}: se arma solo cada lunes, sin repetir las recetas de la semana pasada, y con tu revisión del mes.` : 'Tu menú no se cambia solo: lo armas tú con «Armar otra semana». Para que se arme solo cada lunes, actívalo en «Mi plan → Mis datos de comida».'),
     tabs,
     h('section', { class: 'band next fit-band' },
       h('div', { class: 'when' }, `${WEEKDAYS[md]}${md === wdT ? ' · hoy' : ''} · ${fmtDate(date, { day: 'numeric', month: 'long' })}`),

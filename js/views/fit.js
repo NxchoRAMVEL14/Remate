@@ -29,7 +29,8 @@ import { weekStart } from '../lab-calc.js';
 import { sectionTitle, note, empty, field, options, jersey, unitSeg } from './ui.js';
 import { lineChart } from './chart.js';
 import { enterSelf } from './mas.js';
-import { foodTab, recipePage, foodSummary, foodShared } from './fit-comida.js';
+import { foodTab, recipePage, foodSummary, foodShared, planOf } from './fit-comida.js';
+import { monthlyAuto, monthCard } from './fit-mes.js';   // v3.46
 import { shareSheet, shareBtn, packRoutine, unpackRoutine, routineLink, routineText, firstName } from './compartir.js';
 import { calItemSheet } from './sheets-session.js';   // v3.45
 
@@ -175,6 +176,8 @@ export default function fit(ctx) {
   if (ctx.args[0] === 'receta') return recipePage(ctx, me, !ctx.readonly);
   const tab = tabKey(ctx.args[0]);
   const canEdit = !ctx.readonly;
+  // v3.46: revisión del mes y menú del mes (solo en tu propio perfil; guarda y vuelve a pintar si cambió algo).
+  if (canEdit && profOf(me.id)) { try { monthlyAuto(me, planOf(me)); } catch (e) { console.warn('revisión del mes', e); } }
   // La comida necesita el perfil Fit (objetivo y días de gym): si no hay, primero eso.
   const body = tab === 'comida' ? (profOf(me.id) ? foodTab(ctx, me, canEdit, ctx.args[0]) : todayTab(ctx, me, canEdit)) : tab === 'rutina' ? routineTab(ctx, me, canEdit) : tab === 'cardio' ? (profOf(me.id) ? cardioPage(ctx, me, canEdit) : todayTab(ctx, me, canEdit)) : tab === 'progreso' ? progressTab(ctx, me, canEdit) : tab === 'ajustes' ? profileTab(ctx, me, canEdit) : todayTab(ctx, me, canEdit);
   return { title: 'Remate Fit', sub: 'Zona de adultos', back: '#/inicio', el: h('div', { class: 'page fit' }, tabsEl(ctx), body) };
@@ -258,6 +261,7 @@ function todayTab(ctx, me, canEdit) {
     ramp ? note(`Regreso gradual, semana ${ramp.week} de 2: una serie menos y una repetición más de sobra en cada ejercicio. Así tu cuerpo se readapta sin lastimarte.`, 'info') : null,
     longPause && canEdit ? h('div', { class: 'note info stack' }, h('span', {}, `Tu última sesión fue el ${longDay(lastGym)}. Si vienes regresando, activa el regreso gradual: 2 semanas con una serie menos.`),
       h('button', { type: 'button', class: 'btn sm', onclick: () => { saveProf(me.id, { rampSince: today }); toast('Regreso gradual activado por 2 semanas'); } }, 'Activar regreso gradual')) : null,
+    monthCard(me, canEdit, { where: 'hoy' }),   // v3.46: revisión del mes (pendiente o recién hecha)
     h('details', { class: 'panel', open: ctx.ui.mmOpen ? true : null, ontoggle: (e) => { ctx.ui.mmOpen = e.target.open; } },   // v3.44: mapa muscular del día
       h('summary', {}, h('strong', {}, `Músculos del día ${day.key}`), h('span', { class: 'row-sub' }, ` · ${dayMuscles(day.items)}`)),
       dayMap(day.items, { title: `Músculos del día ${day.key}` })),
