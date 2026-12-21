@@ -4,7 +4,7 @@
 import { h, ic, toast, confirmSheet, openSheet, fmtDate, todayStr, addDays, plural, weeklyRule, nextWeekday } from '../util.js';
 import { lazyFig } from '../figura.js';
 import { figFor } from '../content/movimientos.js';
-import { state, add, patch, remove, players, settings, sql311Ready, ls, myPlayer } from '../store.js';
+import { state, add, patch, remove, players, settings, sql311Ready, ls, myPlayer, fitMax, jsonBytes } from '../store.js';
 import { fitOk, isAdult, ageFrom } from '../calc.js';
 import { num } from '../lab-calc.js';
 import { FIT_BY_ID, fitName, PLACES, FIT_GOALS, FIT_EXP, FIT_MINUTES, normFit, buildFit, nextFitStep, fitWeek, weeklyAverages, weeklyRate, rateText,
@@ -38,8 +38,13 @@ import { calItemSheet } from './sheets-session.js';   // v3.45
 export const profOf = (pid) => (state.data.fitProfiles || []).find((r) => r.player_id === pid) || null;
 const byDay = (a, b) => `${b.day}${b.created_at || ''}`.localeCompare(`${a.day}${a.created_at || ''}`);
 export const fitLogsOf = (pid, kind) => (state.data.fitLogs || []).filter((l) => l.player_id === pid && (!kind || l.kind === kind)).sort(byDay);
-export function saveProf(pid, data, extra = {}) {
+// v3.46.1: si no cabe en la nube, no se manda (la nube lo rechazaría y se perdería en silencio): avisa y regresa null.
+export function saveProf(pid, data, extra = {}, { quiet = false } = {}) {
   const r = profOf(pid);
+  if (jsonBytes({ ...(r?.data || {}), ...data }) > fitMax() - 150) {
+    if (!quiet) toast('No se guardó: tu perfil de Remate Fit ya no tiene espacio en la nube. Tu entrenador puede correr el SQL de la versión 3.46.1 para ampliarlo.');
+    return null;
+  }
   if (r) return patch('fitProfiles', r.id, { data: { ...(r.data || {}), ...data }, updated_at: new Date().toISOString(), ...extra });
   return add('fitProfiles', { player_id: pid, data: { ...data }, share: false, ...extra });
 }

@@ -290,6 +290,12 @@ export const gymReady = () => state.mode !== 'cloud' || state.gym;
 export const sql37Ready = () => state.mode !== 'cloud' || state.sql37;
 export const sql39Ready = () => state.mode !== 'cloud' || state.sql39;
 export const sql311Ready = () => state.mode !== 'cloud' || state.sql311;
+// v3.46.1: lo que cabe en el perfil de Remate Fit (la nube lo mide como texto de jsonb, con un espacio después de «:» y «,»).
+export const fitMax = () => (state.mode !== 'cloud' ? 32000 : state.fitMax || 8000);
+export function jsonBytes(o) {
+  const s = JSON.stringify(o) || '';
+  return new TextEncoder().encode(s).length + (s.match(/[:,]/g) || []).length;
+}
 export const sql313Ready = () => state.mode !== 'cloud' || state.sql313;
 export const sql323Ready = () => state.mode !== 'cloud' || state.sql323;
 export const sql326Ready = () => state.mode !== 'cloud' || state.sql326;
@@ -439,6 +445,8 @@ export async function refresh() {
     if (!missing) { try { const c = await client(); const { error } = await c.from('matches').select('start_time').limit(1); if (error && (error.code === '42703' || /column|start_time/i.test(error.message || ''))) missing313 = true; } catch (e) { if (!isNetworkError(e)) missing313 = true; } }
     setAll(next); state.online = true; state.lab = !missing; state.equipos = !missing8; state.casa = !missing3; state.team = !missing4; state.torneos = !missing5; state.cal = !missing6; state.gym = !missing7; if (state.role !== 'player') state.sql37 = !missing9; state.sql39 = !missing39; state.sql311 = !missing311; state.sql313 = !missing313; state.sql323 = !missing323; state.sql326 = !missing326; state.syncedAt = new Date().toISOString(); try { ls.set(`remate.synced.${state.user?.id}`, state.syncedAt); } catch { /* */ }
     saveCache(); emit();
+    // v3.46.1: espacio del perfil de Remate Fit (8,000 bytes; 32,000 con el SQL de la 3.46.1). Una vez por sesión.
+    if (state.fitMax == null) { try { const c = await client(); const { data, error } = await c.rpc('fit_profile_max'); state.fitMax = !error && Number(data) > 0 ? Number(data) : 8000; } catch { state.fitMax = 8000; } }
     return true;
   } catch (e) {
     if (isNetworkError(e)) state.online = false; else state.lastError = friendly(e);
