@@ -66,26 +66,37 @@ export function monthAdjust(goal, prev, now, d) {
 }
 
 // Se llama al abrir Remate Fit (solo en tu propio perfil). Aplica la revisión del mes y arma el menú de la semana si toca.
-let busy = '';
+// v3.46.1: lo intenta UNA vez por semana y por mes en cada sesión (si la nube lo rechaza, no se repite en ciclo),
+// guarda la revisión en corto (los números salen de tus pesadas) y, si el menú no cabe en tu perfil, no lo manda.
+const tried = new Set();
+export const autoState = { noRoom: false };
 export function monthlyAuto(me, plan = null) {
   const d = profOf(me.id)?.data || {};
-  const today = todayStr(), { now, prev, cur } = monthComps(me, today);
+  const today = todayStr(), ws = weekStart(today), { now, prev, cur } = monthComps(me, today);
+  const key = `${me.id}:${cur}:${ws}:${now?.day || '-'}`;   // una pesada nueva del mes = un intento nuevo
+  if (tried.has(key)) return {};
+  tried.add(key);
   const changes = {};
   if (now && d.review?.month !== cur) {
     const { set, notes } = d.nutri ? monthAdjust(specOf(me.id).goal, prev, now, d) : { set: {}, notes: [] };
-    Object.assign(changes, set, { review: { month: cur, day: now.day, now, prev, notes, at: today } });
+    Object.assign(changes, set, { review: { month: cur, at: today, notes } });
   }
   // Menú del mes: uno nuevo cada lunes (y con cada revisión), si está prendido.
-  const key = `${me.id}:${weekStart(today)}:${changes.review ? 'rev' : ''}`;
-  if (plan && d.nutri && d.autoMenu !== false && busy !== key) {
-    const raw = d.menu, ws = weekStart(today);
+  if (plan && d.nutri && d.autoMenu !== false) {
+    const raw = d.menu;
     const fresh = menuFits(raw, plan) && (raw.wk === ws || (!raw.wk && raw.made >= ws));
     if (!fresh || changes.review) {
-      busy = key;
       changes.menu = { ...buildMenu(plan, { diet: plan.n.diet, likes: plan.n.likes, dislikes: plan.n.dislikes, eco: plan.n.eco, batch: plan.n.batch }, Math.floor(Math.random() * 1e9), today, raw), wk: ws, auto: true };
     } else if (!raw.wk) changes.menu = { ...raw, wk: ws };
   }
-  if (Object.keys(changes).length) saveProf(me.id, changes);
+  if (!Object.keys(changes).length) return {};
+  autoState.noRoom = false;
+  if (saveProf(me.id, changes, {}, { quiet: true }) == null) {
+    // No cupo todo: primero la revisión y el ajuste, sin el menú.
+    const { menu, ...rest } = changes;
+    autoState.noRoom = !!menu;
+    if (Object.keys(rest).length && saveProf(me.id, rest, {}, { quiet: true }) == null) autoState.noRoom = true;
+  }
   return changes;
 }
 
@@ -139,7 +150,7 @@ export function monthCard(me, canEdit, { where = 'hoy' } = {}) {
       now.visc ? row('Grasa visceral', now.visc, prev?.visc, '') : null),
     goalBox,
     ...(rev?.notes || []).map((t) => note(t)),
-    d.autoMenu !== false && d.nutri ? h('p', { class: 'row-sub', style: { margin: 0 } }, 'Tu menú del mes se armó con estos números y se arma solo cada lunes.') : null,
+    d.autoMenu !== false && d.nutri ? (autoState.noRoom ? note('Tu menú no se pudo armar solo: tu perfil de Remate Fit ya no tiene espacio en la nube. Se amplía con el SQL de la versión 3.46.1.', 'warn') : h('p', { class: 'row-sub', style: { margin: 0 } }, 'Tu menú del mes se armó con estos números y se arma solo cada lunes.')) : null,
     h('p', { class: 'row-sub', style: { margin: 0 } }, 'Las básculas de casa calculan la grasa con una corriente que cambia con el agua del cuerpo: pésate siempre igual (en ayunas, cada día 1) y fíjate en la tendencia, no en un solo número.'),
     canEdit ? h('button', { type: 'button', class: 'btn sm ghost', onclick: reminderSheet }, ic('calendar-plus', 16), 'Aviso cada día 1') : null);
 }

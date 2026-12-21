@@ -12,7 +12,7 @@ import { note, field, options, empty } from './ui.js';
 import { profOf, saveProf, upsertDay, fitLogsOf, specOf, vbOf } from './fit.js';
 import { shareSheet, shareBtn, firstName } from './compartir.js';
 import { buildMenu, alternatives, slotComplete, dayMacros, menuPicks, menuFits, WEEKDAYS, WD_SHORT, wordsOf, hasAny } from '../content/menu.js';
-import { monthCard, monthName } from './fit-mes.js';   // v3.46
+import { monthCard, monthName, autoState } from './fit-mes.js';   // v3.46
 import { weekStart } from '../lab-calc.js';
 
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
@@ -406,6 +406,7 @@ function menuView(ctx, me, canEdit) {
   const auto = profOf(me.id)?.data?.autoMenu !== false;
   const wkN = Math.floor((Number(today.slice(8)) - 1) / 7) + 1;
   return h('div', { class: 'stack' },
+    auto && autoState.noRoom ? note('Tu menú de esta semana no se pudo armar solo: tu perfil de Remate Fit ya no tiene espacio en la nube. Tu entrenador lo amplía corriendo el SQL de la versión 3.46.1.', 'warn') : null,
     h('p', { class: 'row-sub', style: { margin: 0 } }, auto ? `Menú de ${monthName(today.slice(0, 7))}, semana ${wkN}: se arma solo cada lunes, sin repetir las recetas de la semana pasada, y con tu revisión del mes.` : 'Tu menú no se cambia solo: lo armas tú con «Armar otra semana». Para que se arme solo cada lunes, actívalo en «Mi plan → Mis datos de comida».'),
     tabs,
     h('section', { class: 'band next fit-band' },

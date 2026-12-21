@@ -1960,3 +1960,14 @@ create trigger notices_staff_owner before insert on public.notices for each row 
 drop policy if exists custom_ex_staff_read on public.custom_exercises;
 create policy custom_ex_staff_read on public.custom_exercises for select to authenticated
   using (owner_id in (select owner_id from public.groups where id in (select public.my_staff_group_ids())));
+
+-- ===== 3.46.1: más espacio para el perfil de Remate Fit =====
+
+alter table public.fit_profiles drop constraint if exists fit_profiles_data_check;
+alter table public.fit_profiles add constraint fit_profiles_data_check
+  check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 32000);
+
+-- La app pregunta cuánto cabe (sin esto, sigue cuidando el límite de 8,000).
+create or replace function public.fit_profile_max() returns integer
+language sql immutable as $$ select 32000 $$;
+grant execute on function public.fit_profile_max() to authenticated;
