@@ -69,7 +69,7 @@ export const TOOLBOX = [
     'Escribe en tu bitácora qué funcionó y qué cambiarías. Es la mejor forma de mejorar como entrenador.',
   ] },
   { id: 'rules', title: 'Reglas que conviene tener a la mano', items: [
-    'Reglas FIVB: dos tiempos fuera por set y seis sustituciones por set. En 2026 la FIVB está probando ocho sustituciones en algunas de sus competencias.',
+    'Reglas FIVB (cambios del Congreso de noviembre de 2026): dos tiempos fuera y ocho sustituciones por set; el receptor puede moverse al empezar la acción de saque; el techo en el 1º o 2º toque sigue en juego si rebota de tu lado. Todo en Más → Reglamento.',
     'Sets a 25 puntos con diferencia de 2; el quinto set a 15.',
     'Tu liga escolar puede usar reglas propias (sustituciones, líbero, tiempos): revisa su reglamento antes de la temporada.',
   ] },

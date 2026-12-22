@@ -120,6 +120,8 @@ function home(ctx) {
           h('span', { class: 'row-main' }, h('strong', {}, 'Mis errores'), h('span', { class: 'row-sub' }, `${plural(missKeys(p).length, 'pregunta que fallaste', 'preguntas que fallaste')}. Contéstalas bien y salen de la lista.`)), ic('chevron-right', 18)) : null,
         h('a', { class: 'row', href: '#/teoria/situaciones' }, h('span', { class: 'lc-ic sm', 'aria-hidden': 'true' }, ic('brain', 18)),
           h('span', { class: 'row-main' }, h('strong', {}, 'Situaciones de partido'), h('span', { class: 'row-sub' }, `Ves una jugada en la cancha y eliges la mejor decisión. ${SCENARIOS.length} situaciones.`)), ic('chevron-right', 18)),
+        h('a', { class: 'row', href: '#/reglamento' }, h('span', { class: 'lc-ic sm', 'aria-hidden': 'true' }, ic('scale', 18)),   // v3.47
+          h('span', { class: 'row-main' }, h('strong', {}, 'Reglamento oficial'), h('span', { class: 'row-sub' }, 'Descarga las reglas vigentes y mira lo que cambió en 2026.')), ic('chevron-right', 18)),
         h('a', { class: 'row', href: '#/teoria/glosario' }, h('span', { class: 'lc-ic sm', 'aria-hidden': 'true' }, ic('book-open', 18)),
           h('span', { class: 'row-main' }, h('strong', {}, 'Glosario'), h('span', { class: 'row-sub' }, `${GLOSSARY.length} palabras que vas a escuchar en la cancha.`)), ic('chevron-right', 18)))),
     !ctx.readonly && (done || Object.keys(p.read).length || p.repaso || Object.keys(p.exam).length) ? h('section', { class: 'stack' }, sectionTitle('Volver a estudiar todo'),
