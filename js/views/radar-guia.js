@@ -67,7 +67,7 @@ function skillCard(p, row, s, open, you, view) {
       exs.length ? h('div', {}, h('h4', {}, 'En el entrenamiento'), h('div', { class: 'cluster' }, exs.map((e) => h('a', { class: 'chip info', href: `#/ejercicio/${e.id}` }, e.name)))) : null,
       home.length ? h('div', {}, h('h4', {}, 'En casa (opcional)'), h('div', { class: 'cluster' }, home.map((e) => h('a', { class: 'chip', href: '#/casa' }, e.name)))) : null,
       teo.length ? h('div', {}, h('h4', {}, 'Para entenderla (Teoría)'), h('div', { class: 'cluster' }, teo.map((l) => h('a', { class: 'chip info', href: `#/teoria/${l.id}` }, l.name)))) : null,
-      retos.length ? h('div', {}, h('h4', {}, 'Retos de esta habilidad'), h('div', { class: 'cluster' }, retos.map((c) => h('a', { class: 'chip ball', href: c.teo ? `#/teoria/examen/${c.teo}` : '#/ruta/retos' }, `${c.name} (+${c.xp} XP)`)))) : null));
+      retos.length ? h('div', {}, h('h4', {}, 'Retos de esta habilidad'), h('div', { class: 'cluster' }, retos.map((c) => h('a', { class: 'chip ball', href: c.lesson ? `#/teoria/${c.lesson}` : c.teo ? `#/teoria/examen/${c.teo}` : '#/ruta/retos' }, `${c.name} (+${c.xp} XP)`)))) : null));
 }
 
 export default function radarGuia(ctx) {

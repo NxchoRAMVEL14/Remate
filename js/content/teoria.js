@@ -23,7 +23,7 @@ export const UNITS = [
 ];
 export const UNIT_BY_ID = Object.fromEntries(UNITS.map((u) => [u.id, u]));
 
-const L = (id, unit, name, min, skill, intro, body, keys, quiz, src = '') => ({ id, unit, name, min, skill, intro, body, keys, quiz, src });
+const L = (id, unit, name, min, skill, intro, body, keys, quiz, src = '', reto = null) => ({ id, unit, name, min, skill, intro, body, keys, quiz, src, reto });
 const Q = (q, opts, a, why) => ({ q, opts, a, why });
 const FIVB = 'Reglas Oficiales de Voleibol FIVB 2025-2028, con los cambios aprobados en el 40º Congreso de la FIVB (noviembre de 2026)';
 
@@ -161,6 +161,31 @@ export const LESSONS = [
       Q('Un zaguero despega detrás de la línea de ataque y remata arriba de la red. ¿Es legal?', ['Sí', 'No', 'Solo en el set decisivo'], 0, 'El zaguero puede rematar a cualquier altura si al despegar no tocó ni cruzó la línea de ataque (regla 13.2).'),
       Q('¿Qué de esto NO puede hacer el líbero en reglas FIVB?', ['Recibir el saque', 'Sacar', 'Defender'], 1, 'El líbero no puede sacar, bloquear ni intentar bloquear (regla 19.3.1.3).')],
     `${FIVB}, reglas 13, 14 y 19.`),
+
+  // v3.48: lección y reto «Reglas 2026» (los cambios del 40º Congreso de la FIVB, noviembre de 2026)
+  L('r-2026', 'reglas', 'Lo nuevo de 2026', 4, 'juego',
+    'En noviembre de 2026 la FIVB aprobó varios cambios a las reglas. Aquí están juntos, para que nadie se quede con las reglas viejas.',
+    [{ h: 'Los cambios, uno por uno' },
+      { ul: ['Techo (10.1.1.4): si tu 1er o 2º toque pega en el techo y rebota de tu lado, se sigue jugando. En el 3er toque, o si cae del lado rival, es falta.',
+        'Recepción (7.4): al silbato el equipo receptor debe estar en su orden de rotación, pero ya puede moverse en cuanto empieza la acción de saque (el paso, el lanzamiento del balón o el movimiento para sacar), sin esperar el golpe.',
+        'Doble contacto (9.3): en el 1er toque y en el pase de manos altas del 2º toque, los contactos seguidos en una sola acción ya no son falta; retener, acompañar o conducir el balón sigue siendo falta.',
+        'Finta (13.1.2): es legal con una mano, contacto corto y balón en línea recta; es falta con dos manos, con contacto largo o si cambia de dirección durante el contacto.',
+        'Sustituciones (15.1): son 8 por set en lugar de 6.',
+        'Líbero y nómina (19.1): hasta 2 líberos por equipo, elegidos de la hoja del partido; en competencias FIVB la nómina es de 12 a 14 jugadores.'] },
+      { tip: 'La FIVB todavía no publica el libro nuevo completo. Si tu liga no ha adoptado estos cambios, tu entrenador lo marca en Ajustes → Reglas de mi liga y Remate te avisa qué cambia.' },
+      { h: 'Cómo usarlo en un partido' },
+      { ul: ['Antes del torneo, pregunta al árbitro o a la liga si juegan con las reglas de 2026.',
+        'En Remate, la captura del partido cuenta los cambios y los tiempos fuera según las reglas de tu liga.'] }],
+    ['Techo en 1º o 2º toque y rebota de tu lado: se sigue.', 'Techo en el 3er toque: falta.', 'Ahora son 8 cambios por set.', 'Al recibir, puedes moverte en cuanto empieza la acción de saque.', 'Doble contacto en una sola acción: permitido; retener: falta.'],
+    [Q('Tu colocación (2º toque) pega en una lámpara y rebota sobre tu campo. ¿Qué pasa?', ['Se sigue jugando', 'Es fuera', 'Se repite el punto'], 0, 'Regla 10.1.1.4 (2026): en el 1º o 2º toque, si rebota de tu lado y sigue jugable, la jugada continúa.'),
+      Q('Tu remate (3er toque) pega en el techo. ¿Qué se marca?', ['Se sigue jugando', 'Falta: punto para el rival', 'Se repite'], 1, 'En el tercer toque, tocar el techo es falta (regla 10.1.1.4).'),
+      Q('¿Cuántas sustituciones tiene cada equipo por set con las reglas de 2026?', ['6', '8', '12'], 1, 'La regla 15.1 subió el límite de 6 a 8 por set.'),
+      Q('Tu equipo recibe. ¿Desde cuándo pueden dejar su lugar de rotación?', ['Desde que el árbitro pita', 'En cuanto empieza la acción de saque', 'Hasta que el balón cruza la red'], 1, 'Regla 7.4 (2026): al silbato deben estar en orden de rotación; pueden moverse en cuanto empieza la acción de saque (paso, lanzamiento o movimiento para sacar).'),
+      Q('Un colocador toca el balón con las dos manos de forma doble, pero en una sola acción y sin retenerlo. ¿Es falta?', ['Sí, siempre', 'No, en 2026 se permite', 'Solo si es el tercer toque'], 1, 'Regla 9.3 (2026): en el pase de manos altas del 2º toque, los contactos seguidos en una sola acción ya no son falta; retener sí.'),
+      Q('¿Qué sigue siendo falta al colocar?', ['Tocar con los dedos', 'Retener o acompañar el balón', 'Colocar de espaldas'], 1, 'La retención (balón retenido, acompañado o conducido) sigue siendo falta siempre (regla 9.3.3).'),
+      Q('Tu equipo ya hizo 8 cambios en este set. ¿Puede hacer otro?', ['Sí, si el árbitro deja', 'No, ya llegó al límite', 'Sí, en el set decisivo'], 1, 'El límite es de 8 sustituciones por set (regla 15.1, 2026).'),
+      Q('Tu liga todavía no adopta los cambios de 2026. ¿Qué haces?', ['Juegas con las de 2026 igual', 'Juegas con las reglas que diga tu liga', 'Cada equipo elige'], 1, 'Siempre manda la regla que adopta tu liga o torneo; por eso conviene preguntar antes.')],
+    `${FIVB}; resumen de cambios del 40º Congreso de la FIVB (Punta Cana, noviembre de 2026).`, 'teo-2026'),
 
   // ===================== Fundamentos técnicos =====================
   L('t-posicion', 'tecnica', 'Posición básica y desplazamientos', 3, 'defensa',

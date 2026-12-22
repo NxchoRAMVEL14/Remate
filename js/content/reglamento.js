@@ -45,3 +45,17 @@ export const SOURCES = [
   ['FIVB: el 40º Congreso aprueba los cambios de reglas (noviembre de 2026)', 'https://www.fivb.com/global-growth-and-strategic-progress-take-centre-stage-on-day-one-of-40th-fivb-world-congress/'],
   ['FIVB: pruebas de reglas para 2026 (techo, doble contacto, posición, sustituciones, nómina)', 'https://www.fivb.com/fivb-board-of-administration-approves-rule-tests-for-2026-competitions/'],
 ];
+
+// v3.48: reglas de la liga (Ajustes → Reglas de mi liga). «fivb2026» por defecto.
+export const RULESETS = {
+  fivb2026: { name: 'FIVB con los cambios de 2026', subs: 8, timeouts: 2 },
+  anteriores: { name: 'FIVB anteriores (2025-2028 sin los cambios de 2026)', subs: 6, timeouts: 2 },
+};
+export const ruleLimits = (k) => RULESETS[k] || RULESETS.fivb2026;
+// Lo que cambia si tu liga sigue con las reglas anteriores (se muestra en Teoría y en Reglamento).
+export const OLD_RULES = [
+  'Techo: cualquier balón que toca el techo es fuera.',
+  'Recepción: el equipo que recibe debe quedarse en su lugar hasta el golpe del saque.',
+  'Colocación: dos contactos seguidos al colocar son doble toque (falta).',
+  '6 sustituciones por set, no 8.',
+];

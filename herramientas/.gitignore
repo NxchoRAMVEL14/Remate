@@ -1,0 +1,6 @@
+# Archivos que se generan al armar los manuales (no se suben)
+manual/*.html
+manual/*-cover.pdf
+manual/*-body.pdf
+manual/*.pdf
+__pycache__/

@@ -88,7 +88,7 @@ function retos(ctx) {
     if (me) {
       if (done) end = h('span', { class: 'chip ok' }, 'Hecho');
       else if (claim?.status === 'solicitada') end = [h('span', { class: 'chip warn' }, 'Esperando a tu entrenador'), readonly ? null : h('button', { class: 'btn sm', type: 'button', onclick: () => { remove('claims', claim.id); toast('Solicitud cancelada'); } }, 'Cancelar')];
-      else if (c.teo) end = h('a', { class: 'btn sm primary', href: `#/teoria/examen/${c.teo}` }, ic('award', 16), 'Hacer el examen');   // los de teoría se piden desde el examen
+      else if (c.teo) end = h('a', { class: 'btn sm primary', href: c.lesson ? `#/teoria/${c.lesson}` : `#/teoria/examen/${c.teo}` }, ic('award', 16), c.lesson ? 'Hacer el quiz' : 'Hacer el examen');   // los de teoría se piden desde el examen
       else if (!readonly) end = h('button', { class: 'btn sm primary', type: 'button', onclick: () => { add('claims', { player_id: me.id, challenge_id: c.id }); toast('Listo: tu entrenador lo revisará'); } }, claim?.status === 'rechazada' ? 'Intentar otra vez' : 'Pedir aprobación');
     } else end = doneBy ? h('span', { class: 'chip ok' }, plural(doneBy, 'jugador lo logró', 'jugadores lo lograron')) : null;
     return h('div', { class: `reto ${done ? 'done' : ''}` },

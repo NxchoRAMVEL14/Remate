@@ -143,6 +143,14 @@
 
 /* ---------- Tarjetas de sección (Laboratorio, Más, Reportes) ---------- */
 .labcards { display: grid; gap: 10px; }
+/* v3.48: Más por secciones, estrella para fijar y buscador */
+.mas-sec { margin-top: 14px; } .mas-sec .section-title { margin: 0 0 8px; }
+.labcard-wrap { position: relative; } .labcard-wrap .labcard { padding-right: 44px; }
+.labcard-wrap .pin { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink-2); cursor: pointer; }
+.labcard-wrap .pin.on { color: #F2A900; } .labcard-wrap .pin.on svg { fill: currentColor; }
+.labcard-wrap .labcard > .ic:last-child { display: none; }
+.mas-search { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: var(--r-l); background: var(--surface); color: var(--ink-2); text-decoration: none; border: 1px solid var(--line, rgba(0,0,0,.12)); }
+.search-big { width: 100%; font-size: 1.1rem; padding: 14px 16px; border-radius: var(--r-l); border: 2px solid var(--court); background: var(--surface); color: var(--ink); }
 .labcard { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 14px 16px; background: var(--surface); border-radius: var(--r-l); text-decoration: none; color: var(--ink); border: 2px solid transparent; }
 .labcard:hover { border-color: var(--court); }
 .labcard > .ic:last-child { color: var(--ink-2); }

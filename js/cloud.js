@@ -65,6 +65,41 @@ export async function fetchAll(table) {
   return out;
 }
 
+// v3.48: carga rápida. Solo lo que cambió desde «since» (updated_at), la lista de ids (para saber qué se borró
+// o qué se volvió visible) y filas sueltas por id.
+export async function fetchChanged(table, since) {
+  const c = await client();
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await c.from(table).select('*').gte('updated_at', since).order('id').range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+export async function fetchIds(table) {
+  const c = await client();
+  const out = [];
+  for (let from = 0; ; from += 5000) {
+    const { data, error } = await c.from(table).select('id').order('id').range(from, from + 4999);
+    if (error) throw error;
+    out.push(...data.map((r) => r.id));
+    if (data.length < 5000) break;
+  }
+  return out;
+}
+export async function fetchByIds(table, ids) {
+  const c = await client();
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await c.from(table).select('*').in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+    out.push(...data);
+  }
+  return out;
+}
+
 // Lista del equipo para ayudantes (asistente o capitán): nombres y números, sin códigos de acceso.
 export async function fetchRoster() {
   const c = await client();

@@ -1,6 +1,7 @@
 // Captura en vivo: marcador por set, alineación y rotación, acciones por jugador y zona del saque o del ataque.
 import { h, ic, toast, openSheet, confirmSheet, uid, fmtDate, shareText, rivalKey } from '../util.js';
-import { state, add, patch, players, playerById, ls, group, teamName, teamOf, inTeam, profile, teams, applyRemote, sql39Ready, onChange } from '../store.js';
+import { state, add, patch, players, playerById, ls, group, teamName, teamOf, inTeam, profile, teams, applyRemote, sql39Ready, onChange, settings } from '../store.js';
+import { ruleLimits } from '../content/reglamento.js';   // v3.48
 import { client, isNetworkError, friendly } from '../cloud.js';
 import { ACTIONS, GROUPS, score, storedSets, countsFor, playersIn, setsToWin, replay, rotLabel, ZONE_ORDER, RIVAL_GRID, ZONE_ACTIONS, rivalLabel } from '../match-calc.js';
 import { note, sectionTitle, field, options } from './ui.js';
@@ -157,7 +158,7 @@ function rivalSheet(m, a, k) {
   const needZone = a !== 'opp_err';
   const givesPt = capPrefs().auto && !!ACTIONS[a].pt;
   // Si lo último fue un error de tu jugador que ya le dio el punto al rival, probablemente es el mismo punto.
-  const last = [...log].reverse().find((e) => e.a !== 'sub');
+  const last = [...log].reverse().find((e) => e.a !== 'sub' && e.a !== 'to');
   const dup = givesPt && a === 'opp_pt' && last && last.a !== 'set_end' && last.set === sc.idx && last.p && last.pt === 'them' ? last : null;
   let num = null;
   const addPt = h('input', { type: 'checkbox', checked: dup ? null : true });
@@ -229,7 +230,7 @@ function undo(m) {
   if (i < 0) { toast('No hay nada tuyo que deshacer'); return; }
   const [e] = log.splice(i, 1); if (!e) return;
   commit(m, log, [e.p, e.out]);
-  toast(`Deshecho: ${e.a === 'set_end' ? 'cierre de set' : e.a === 'sub' ? 'cambio' : /^opp_/.test(e.a) ? rivalLabel(e).toLowerCase() : `${e.p ? `${nameOf(e.p)}, ` : ''}${ACTIONS[e.a]?.label.toLowerCase() || e.a}`}`, 1600);
+  toast(`Deshecho: ${e.a === 'set_end' ? 'cierre de set' : e.a === 'sub' ? 'cambio' : e.a === 'to' ? 'tiempo fuera' : /^opp_/.test(e.a) ? rivalLabel(e).toLowerCase() : `${e.p ? `${nameOf(e.p)}, ` : ''}${ACTIONS[e.a]?.label.toLowerCase() || e.a}`}`, 1600);
 }
 
 function closeSet(m) {
@@ -316,12 +317,39 @@ export function lineupSheet(m, setIdx) {
   });
 }
 
+// v3.48: cambios y tiempos fuera del set, contra el límite de las reglas de tu liga (Ajustes → Reglas de mi liga).
+const countIn = (log, set, fn) => log.filter((e) => e.set === set && fn(e)).length;
+function limitsChip(m, log, set) {
+  const L = ruleLimits(settings().rules), subs = countIn(log, set, (e) => e.a === 'sub');
+  const tUs = countIn(log, set, (e) => e.a === 'to' && e.side !== 'them'), tThem = countIn(log, set, (e) => e.a === 'to' && e.side === 'them');
+  const warn = subs >= L.subs || tUs >= L.timeouts;
+  return h('div', { class: 'cluster', style: { gap: '6px' } },
+    h('span', { class: `chip ${subs >= L.subs ? 'warn' : ''}`, title: `Reglas: ${L.name}` }, `Cambios ${subs}/${L.subs}`),
+    h('span', { class: `chip ${tUs >= L.timeouts ? 'warn' : ''}` }, `Tiempos ${tUs}/${L.timeouts}`),
+    h('span', { class: 'chip' }, `Rival: tiempos ${tThem}/${L.timeouts}`),
+    h('button', { type: 'button', class: 'btn sm ghost', onclick: () => timeoutSheet(m) }, ic('timer', 16), 'Tiempo fuera'),
+    warn ? h('span', { class: 'row-sub' }, subs >= L.subs ? 'Ya no quedan cambios en este set.' : 'Ya no quedan tiempos fuera en este set.') : null);
+}
+function timeoutSheet(m) {
+  const log0 = getLog(m)?.log || [], sc0 = score(log0, m.best_of), L = ruleLimits(settings().rules);
+  const add1 = (side) => {
+    const log = [...(getLog(m)?.log || [])], sc = score(log, m.best_of);
+    const n = countIn(log, sc.idx, (e) => e.a === 'to' && (side === 'them' ? e.side === 'them' : e.side !== 'them'));
+    if (n >= L.timeouts) { toast(`${side === 'them' ? 'El rival ya usó' : 'Ya usaron'} sus ${L.timeouts} tiempos fuera de este set`); return false; }
+    log.push({ id: uid().slice(0, 8), set: sc.idx, a: 'to', side, pt: null });
+    commit(m, log); toast(side === 'them' ? `Tiempo fuera de ${m.rival}` : 'Tiempo fuera nuestro: 30 segundos'); return true;
+  };
+  openSheet({ title: `Tiempo fuera · set ${sc0.idx + 1}`, body: h('p', { style: { margin: 0 } }, `Cada equipo tiene ${L.timeouts} por set, de 30 segundos.`),
+    actions: [{ label: 'Del rival', onClick: () => add1('them') }, { label: 'Nuestro', kind: 'primary', onClick: () => add1('us') }] });
+}
+
 function subSheet(m, cur) {
   const on = cur.slots.filter(Boolean), bench = matchRoster(m, { all: true }).filter((p) => !on.includes(p.id) && p.id !== cur.libero)
     .sort((a, b) => Number(matchRoster(m).includes(b)) - Number(matchRoster(m).includes(a)));
   const out = h('select', { 'aria-label': 'Sale' }, options(on.map((id) => [id, nameOf(id)]), ''));
   const inn = h('select', { 'aria-label': 'Entra' }, options(bench.map((p) => [p.id, p.name]), ''));
-  openSheet({ title: 'Cambio', body: h('div', { class: 'grid' }, field('Sale', out), field('Entra', inn)),
+  const L = ruleLimits(settings().rules), log0 = getLog(m)?.log || [], used = countIn(log0, score(log0, m.best_of).idx, (e) => e.a === 'sub');
+  openSheet({ title: `Cambio (${used} de ${L.subs} en este set)`, body: h('div', { class: 'stack' }, used >= L.subs ? note(`Ya usaron los ${L.subs} cambios de este set (${L.name}). Si tu liga permite más, cámbialo en Ajustes → Reglas de mi liga.`, 'warn') : null, h('div', { class: 'grid' }, field('Sale', out), field('Entra', inn))),
     actions: [{ label: 'Cancelar' }, { label: 'Hacer el cambio', kind: 'primary', onClick: () => {
       if (!inn.value) { toast('No hay nadie en la banca'); return false; }
       const log = [...(getLog(m)?.log || [])], sc = score(log, m.best_of);
@@ -444,6 +472,7 @@ export function capture(m, ctx) {
       h('div', { class: 'split' }, h('strong', {}, ui.sel ? `Jugador: ${nameOf(ui.sel)}` : '1. Toca al jugador'),
         h('div', { class: 'cluster' }, h('button', { type: 'button', class: 'btn sm', onclick: () => subSheet(m, cur) }, ic('arrow-left-right', 16), 'Cambio'),
           h('button', { type: 'button', class: 'btn ghost sm', onclick: () => lineupSheet(m, sc.idx) }, 'Alineación'))),
+      limitsChip(m, log, sc.idx),   // v3.48
       h('div', { class: 'court-live' }, h('div', { class: 'cl-net' }, 'Red'), ZONE_ORDER.front.map(zoneBtn), ZONE_ORDER.back.map(zoneBtn)),
       lib || bench.length ? h('div', { class: 'cluster bench' }, lib ? pickBtn(lib, 'lib') : null, bench.map((p) => pickBtn(p, 'sm'))) : null, allToggle);
   } else {
@@ -469,7 +498,7 @@ export function capture(m, ctx) {
   return h('div', { class: 'stack capture', 'data-match': m.id }, board, pick, pad, rivalPanel(m, ctx, sc),
     feed.length ? h('section', { class: 'stack' }, sectionTitle('Últimas acciones'),
       h('div', { class: 'rows' }, feed.map((e) => h('div', { class: 'row' }, h('span', { class: 'row-main' },
-        h('strong', {}, e.a === 'set_end' ? `Fin del set ${e.set + 1}` : e.a === 'sub' ? `Cambio: entra ${nameOf(e.p)} por ${nameOf(e.out)}`
+        h('strong', {}, e.a === 'set_end' ? `Fin del set ${e.set + 1}` : e.a === 'sub' ? `Cambio: entra ${nameOf(e.p)} por ${nameOf(e.out)}` : e.a === 'to' ? `Tiempo fuera ${e.side === 'them' ? `de ${m.rival}` : 'nuestro'}`
           : e.p ? `${nameOf(e.p)}: ${GROUPS[ACTIONS[e.a].g]}, ${ACTIONS[e.a].label.toLowerCase()}${e.z ? `, zona ${e.z}` : ''}`
             : /^opp_/.test(e.a) ? `${m.rival}: ${rivalLabel(e).replace(/^./, (c) => c.toLowerCase())}` : ACTIONS[e.a]?.label || e.a),
         h('span', { class: 'row-sub' }, `Set ${e.set + 1}${e.pt ? `, punto ${e.pt === 'us' ? 'nuestro' : 'del rival'}` : ''}`)))))) : null);
