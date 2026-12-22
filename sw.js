@@ -4,7 +4,7 @@
 // 3.5 s contesta con lo guardado y actualiza por detrás. Los datos (Supabase) nunca pasan por aquí: los guarda la
 // app en el celular y sube los cambios cuando vuelve la señal.
 // El nombre lleva la versión de js/version.js: al subir una versión nueva, cámbialo aquí también.
-const CACHE = 'remate-v3.46.1';
+const CACHE = 'remate-v3.47.0';
 // ASSETS: la lista la genera scripts/assets (no la edites a mano).
 // ASSETS:BEGIN
 const ASSETS = [
@@ -79,6 +79,7 @@ const ASSETS = [
   "./js/content/nutricion.js",
   "./js/content/perfiles.js",
   "./js/content/recetas.js",
+  "./js/content/reglamento.js",
   "./js/content/skills.js",
   "./js/content/templates.js",
   "./js/content/teoria.js",
@@ -147,6 +148,7 @@ const ASSETS = [
   "./js/views/pruebas.js",
   "./js/views/radar-guia.js",
   "./js/views/ranking.js",
+  "./js/views/reglamento.js",
   "./js/views/reportes.js",
   "./js/views/reto.js",
   "./js/views/rivales.js",
@@ -166,6 +168,7 @@ const ASSETS = [
   "./js/views/ui.js",
   "./js/views/video-dibujo.js",
   "./js/views/video-lado.js",
+  "./reglamento/cambios-2026.pdf",
   "./vendor/supabase.js",
 ];
 // ASSETS:END
