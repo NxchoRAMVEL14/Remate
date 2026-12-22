@@ -1,6 +1,6 @@
 // Datos de la app: estado en memoria + guardado local (demo) o nube con cola de envío (sin internet).
 import { uid, newJoinCode, todayStr } from './util.js';
-import { client, fetchAll, fetchRoster, isNetworkError, friendly } from './cloud.js';
+import { client, fetchAll, fetchRoster, isNetworkError, friendly, fetchChanged, fetchIds, fetchByIds } from './cloud.js';
 
 export const TABLES = {
   groups: 'groups', players: 'players', sessions: 'sessions', attendance: 'attendance', ratings: 'ratings',
@@ -411,7 +411,29 @@ export async function refresh() {
   if (outbox.length) return false;                      // no pisar cambios que aún no se envían
   try {
     let missing = false, missing3 = false, missing4 = false, missing5 = false, missing6 = false, missing7 = false, missing9 = false, missing39 = false, missing311 = false, missing323 = false, missing326 = false;
+    // v3.48: carga rápida (con el SQL de la 3.48). Si ya tengo la tabla guardada, pido solo lo que cambió desde su
+    // updated_at más reciente, más la lista de ids (lo que ya no está se quita; lo que apareció se pide por id).
+    // Una vez al día, o ante cualquier error, se descarga todo como antes.
+    if (state.sync348 == null) { try { const c = await client(); const { data, error } = await c.rpc('remate_sync_version'); state.sync348 = !error && Number(data) >= 348; } catch { state.sync348 = false; } }
+    const fullKey = `remate.fullsync.${state.user?.id}`;
+    const fullDue = !state.sync348 || Date.now() - Number(ls.get(fullKey) || 0) > 864e5 || state.forceFull;
+    const quick = async (k) => {
+      const prev = state.data[k];
+      if (fullDue || !Array.isArray(prev) || !prev.length || prev.some((r) => !r?.id)) return null;
+      const stamps = prev.map((r) => r.updated_at).filter(Boolean);
+      if (stamps.length < prev.length * 0.5) return null;                       // la caché es de antes del SQL
+      const since = stamps.reduce((a, b) => (a > b ? a : b));
+      const [changed, ids] = await Promise.all([fetchChanged(TABLES[k], since), fetchIds(TABLES[k])]);
+      const map = new Map(prev.filter((r) => r.id).map((r) => [r.id, r]));
+      for (const r of changed) map.set(r.id, r);
+      const missing = ids.filter((id) => !map.has(id));
+      if (missing.length) for (const r of await fetchByIds(TABLES[k], missing)) map.set(r.id, r);
+      const keep = new Set(ids);
+      return [...map.values()].filter((r) => keep.has(r.id));
+    };
+    let quickUsed = 0;
     const get = async (k) => {
+      try { const q = await quick(k); if (q) { quickUsed++; return q; } } catch { /* si falla, todo completo */ }
       try { return await fetchAll(TABLES[k]); }
       catch (e) {
         if (PHASE2.has(k) && isMissingTable(e)) { missing = true; return []; }
@@ -443,6 +465,8 @@ export async function refresh() {
     // v3.13: hora de los partidos (y horarios de torneos, en el mismo bloque de SQL).
     let missing313 = false;
     if (!missing) { try { const c = await client(); const { error } = await c.from('matches').select('start_time').limit(1); if (error && (error.code === '42703' || /column|start_time/i.test(error.message || ''))) missing313 = true; } catch (e) { if (!isNetworkError(e)) missing313 = true; } }
+    if (fullDue && state.sync348) ls.set(fullKey, String(Date.now()));
+    state.forceFull = false; state.lastSync = { at: Date.now(), quick: quickUsed, full: keys.length - quickUsed };   // v3.48: para «Estado de la app»
     setAll(next); state.online = true; state.lab = !missing; state.equipos = !missing8; state.casa = !missing3; state.team = !missing4; state.torneos = !missing5; state.cal = !missing6; state.gym = !missing7; if (state.role !== 'player') state.sql37 = !missing9; state.sql39 = !missing39; state.sql311 = !missing311; state.sql313 = !missing313; state.sql323 = !missing323; state.sql326 = !missing326; state.syncedAt = new Date().toISOString(); try { ls.set(`remate.synced.${state.user?.id}`, state.syncedAt); } catch { /* */ }
     saveCache(); emit();
     // v3.46.1: espacio del perfil de Remate Fit (8,000 bytes; 32,000 con el SQL de la 3.46.1). Una vez por sesión.

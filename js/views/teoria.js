@@ -1,7 +1,8 @@
 // Teoría: lecciones para entender el voleibol (reglas, técnica, sistemas y táctica), con quiz, examen por módulo,
 // glosario y situaciones de partido. El avance se guarda en este celular; el examen aprobado se puede mandar como reto.
 import { h, ic, toast, shareText, todayStr, plural, confirmSheet } from '../util.js';
-import { state, ls, add } from '../store.js';
+import { state, ls, add, settings } from '../store.js';
+import { OLD_RULES } from '../content/reglamento.js';   // v3.48
 import { UNITS, UNIT_BY_ID, LESSONS, LESSON_BY_ID, lessonsOf, GLOSSARY, EXAM } from '../content/teoria.js';
 import { SCENARIOS, SCENARIO_BY_ID, CATS } from '../content/vision.js';
 import { CHALLENGE_BY_ID } from '../content/challenges.js';
@@ -134,6 +135,23 @@ function home(ctx) {
   return { title: 'Teoría', back: coach ? '#/sesiones' : '#/entrenos', el };
 }
 
+// v3.48: lecciones con reto propio (por ahora «Lo nuevo de 2026»): 7 de 8 o más y se pide al entrenador.
+const RETO_PASS = (l) => l.quiz.length - 1;
+function lessonReto(ctx, l, best, score, done) {
+  const ch = l.reto && CHALLENGE_BY_ID[l.reto];
+  if (!ch) return null;
+  if (ctx.role === 'coach') return note(`Reto «${ch.name}» (+${ch.xp} XP): el jugador lo pide si saca ${RETO_PASS(l)} de ${l.quiz.length} o más. Lo apruebas en Hoy o en Ruta.`);
+  if (ctx.role !== 'player') return null;
+  const claim = claimFor(ctx, l.reto), top = Math.max(best ?? 0, done ? score : 0);
+  if (claim?.status === 'aprobada') return note(`Tu entrenador ya aprobó tu reto «${ch.name}» (+${ch.xp} XP).`);
+  if (claim?.status === 'solicitada') return note('Ya le pediste este reto a tu entrenador. Lo verá en su pantalla de Hoy.');
+  if (top < RETO_PASS(l)) return note(`Reto «${ch.name}» (+${ch.xp} XP): saca ${RETO_PASS(l)} de ${l.quiz.length} o más en este quiz y pídeselo a tu entrenador.`);
+  if (ctx.readonly) return note('Vista previa: aquí el jugador puede pedir su reto.');
+  return h('button', { class: 'btn ball', type: 'button', onclick: () => {
+    add('claims', { player_id: ctx.me.id, challenge_id: l.reto, note: `Quiz «${l.name}»: ${top} de ${l.quiz.length}` });
+    toast('Listo: tu entrenador lo revisará'); ctx.rerender(); } }, ic('award', 18), `Pedir el reto «${ch.name}» (+${ch.xp} XP)`);
+}
+
 function lesson(ctx, l) {
   const u = UNIT_BY_ID[l.unit], list = lessonsOf(l.unit), i = list.indexOf(l), coach = ctx.role === 'coach';
   if (!progress().read[l.id]) saveProgress(ctx, (p) => { p.read[l.id] = todayStr(); });
@@ -157,6 +175,7 @@ function lesson(ctx, l) {
         h('h2', {}, l.name), h('p', { style: { margin: 0 } }, l.intro)),
       heroFig(l.skill)),
     LESSON_IG[l.id] ? h('section', { class: 'stack teo-ig' }, sectionTitle('Míralo'), ...LESSON_IG[l.id].map((f) => f())) : null,
+    l.unit === 'reglas' && settings().rules === 'anteriores' ? note(h('span', {}, h('strong', {}, 'Tu liga juega con las reglas anteriores. '), 'La lección explica las de 2026; en tu liga cambia esto: ', OLD_RULES.join(' '), ' ', h('a', { href: '#/reglamento' }, 'Ver el reglamento')), 'warn') : null,   // v3.48
     h('article', { class: 'panel stack teo-body' }, l.body.map(blockEl)),
     h('section', { class: 'stack teo-keys' }, h('h3', { style: { margin: 0 } }, 'Para recordar'),
       h('ol', { class: 'teo-keycards' }, l.keys.map((k, n) => h('li', { style: { '--k': KEY_COLORS[n % KEY_COLORS.length] } }, h('span', { class: 'teo-kn' }, String(n + 1)), h('span', {}, k))))),
@@ -165,7 +184,8 @@ function lesson(ctx, l) {
       answered === all ? h('div', { class: `note ${score >= passMark(l) ? '' : 'warn'}`, role: 'status' },
         h('strong', {}, `${score} de ${all}. `), score === all ? '¡Perfecto!' : score >= passMark(l) ? 'Lección aprobada.' : `Necesitas ${passMark(l)} para aprobarla. Vuelve a leer y repite el quiz.`,
         h('div', { class: 'cluster', style: { marginTop: '8px' } }, h('button', { class: 'btn sm', type: 'button', onclick: () => { ui.order = {}; ui.ans = {}; ctx.rerender(); } }, ic('refresh-cw', 16), 'Repetir quiz'),
-          next ? h('a', { class: 'btn sm primary', href: `#/teoria/${next.id}` }, 'Siguiente lección', ic('chevron-right', 16)) : null)) : null),
+          next ? h('a', { class: 'btn sm primary', href: `#/teoria/${next.id}` }, 'Siguiente lección', ic('chevron-right', 16)) : null)) : null,
+      lessonReto(ctx, l, best, score, answered === all)),
     l.src ? h('p', { class: 'row-sub teo-src' }, `Fuente: ${l.src}`) : null,
     h('nav', { class: 'cluster teo-nav', 'aria-label': 'Otras lecciones' },
       prev ? h('a', { class: 'btn sm', href: `#/teoria/${prev.id}` }, ic('chevron-left', 16), 'Anterior') : null,

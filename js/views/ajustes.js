@@ -1,4 +1,5 @@
 // Ajustes: equipo, días de entrenamiento, apariencia, respaldo, privacidad y cuenta.
+import { RULESETS } from '../content/reglamento.js';   // v3.48
 import { defaultUnit, setDefaultUnit } from '../peso.js';
 import { groupsSection } from './multigrupo.js';
 import { h, ic, toast, confirmSheet, openSheet, download, copyText, shareText, fmtDate, newJoinCode, DAYS, DAYS_LONG, plural, THEMES, getTheme, setTheme, getViewPref, setViewPref } from '../util.js';
@@ -257,13 +258,19 @@ function coach() {
       // v3.21: avisos automáticos nuevos (misma función «recordatorios»)
       ...[['reminders_gym', 'Recordatorio de gym a cada jugador con rutina, en sus días de gym a las 4 pm (si ese día aún no registra su sesión).'],
         ['reminders_faltas', 'Aviso amable al jugador que faltó sin justificar a los 2 últimos entrenos: «¡Te extrañamos!» y cuándo es el próximo.'],
-        ['reminders_resumen', 'Resumen del lunes para ti (8 am): entrenos y asistencia de la semana pasada, y lo que viene esta semana.']].map(([k, txt]) =>
+        ['reminders_resumen', 'Resumen del lunes para ti (8 am): entrenos y asistencia de la semana pasada, y lo que viene esta semana.'],
+        ['reminders_retos', 'Reto de la semana (v3.48): el lunes a las 9 am, aviso a tus jugadores de que hay reto nuevo.'],
+        ['reminders_mes', 'Revisión del mes de Remate Fit (v3.48): el día 1 a las 8 am, aviso a los adultos con Remate Fit (y a ti) para pesarse y leer su báscula.']].map(([k, txt]) =>
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st[k] !== false ? true : null, onchange: (e) => { saveSettings({ [k]: e.target.checked }); toast(e.target.checked ? 'Activado' : 'Apagado'); } }), h('span', {}, txt))),
       h('button', { type: 'button', class: 'btn ghost', style: { alignSelf: 'flex-start' }, onclick: () => statusSheet() }, ic('list-checks', 18), 'Estado de las notificaciones'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.warmup_prev !== false ? true : null, onchange: (e) => { saveSettings({ warmup_prev: e.target.checked }); toast(e.target.checked ? 'Calentamiento preventivo activado' : 'Calentamiento preventivo desactivado'); } }),
         h('span', {}, 'Empezar cada entrenamiento con el calentamiento preventivo (tobillo, rodilla y hombro). Se turnan las versiones A, B y C por semana.')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.gym_players !== false ? true : null, onchange: (e) => { saveSettings({ gym_players: e.target.checked }); toast(e.target.checked ? 'Tus jugadores ya ven Gym' : 'Gym oculto para tus jugadores'); } }),
         h('span', {}, 'Mostrar Gym a mis jugadores: rutinas de pesas según su objetivo, registro de cargas y consejos para llegar bien al entreno.')),
+      // v3.48: reglas de mi liga (cambios por set en los partidos y aviso en Teoría y Reglamento)
+      field('Reglas de mi liga', h('select', { onchange: (e) => { saveSettings({ rules: e.target.value }); toast(e.target.value === 'anteriores' ? 'Reglas anteriores: 6 cambios por set' : 'Reglas FIVB 2026: 8 cambios por set'); } },
+        options(Object.entries(RULESETS).map(([k, r]) => [k, `${r.name} · ${r.subs} cambios`]), st.rules || 'fivb2026')),
+        'Cambia el límite de cambios en la captura de partidos y el aviso de Teoría. Pregunta a tu liga cuál usa antes de cada torneo.'),
       field('Pruebas físicas cada (semanas)', h('input', { type: 'number', min: 4, max: 26, inputmode: 'numeric', value: st.tests_every || 10, onchange: (e) => { saveSettings({ tests_every: Math.min(26, Math.max(4, Number(e.target.value) || 10)) }); toast('Guardado'); } }), 'Cada cuánto te recuerdo en Hoy medir salto, velocidad de 10 m y plancha. 8 a 13 semanas son 2 a 3 meses.')),
     teamsSection(),
     categoriesSection(),

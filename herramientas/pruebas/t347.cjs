@@ -1,0 +1,24 @@
+const _path = require('path');
+const SRC = process.env.REMATE_SRC || _path.resolve(__dirname, '..', '..');   // raíz del repositorio
+const MAN = _path.join(SRC, 'herramientas', 'manual');
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => { localStorage.setItem('remate.mode', 'demo'); localStorage.setItem('remate.version.vista', '3.47.0'); localStorage.setItem('remate.frase.off', '1'); });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto('http://localhost:8123/index.html#/reglamento'); await p.waitForTimeout(1500);
+  const t = await p.locator('main').innerText(); console.log('reglamento:', t.slice(0, 260).replace(/\n/g, ' | '));
+  console.log('tarjetas:', await p.locator('main .rg-card').count(), 'descargas pdf:', await p.locator('main a[download]').count());
+  const r = await p.request.get('http://localhost:8123/reglamento/cambios-2026.pdf'); console.log('pdf local:', r.status(), (await r.body()).length);
+  await p.screenshot({ path: `${MAN}/img/rg-top.png` });
+  await p.evaluate(() => { document.querySelectorAll('main .rg-card')[1].scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); }); await p.waitForTimeout(300); await p.screenshot({ path: `${MAN}/img/rg-cambios.png` });
+  await p.evaluate(() => { location.hash = '#/teoria/r-toques'; }); await p.waitForTimeout(900);
+  console.log('teoría toques:', /lo que cambió en 2026/i.test(await p.locator('main').innerText()));
+  await p.evaluate(() => { location.hash = '#/teoria/r-rotacion'; }); await p.waitForTimeout(700);
+  console.log('teoría rotación:', /acción de saque/.test(await p.locator('main').innerText()));
+  await p.evaluate(() => { location.hash = '#/mas'; }); await p.waitForTimeout(700);
+  console.log('más tiene reglamento:', await p.locator('a[href="#/reglamento"]').count());
+  await p.evaluate(async () => { const st = await import('/js/store.js'); st.resetDemo((await import('/js/demo.js')).makeDemoData); location.hash = '#/ver/demo-p1'; }); await p.waitForTimeout(800);
+  await p.evaluate(() => { location.hash = '#/teoria'; }); await p.waitForTimeout(800);
+  console.log('jugador teoría→reglamento:', await p.locator('main a[href="#/reglamento"]').count()); await p.locator('main a[href="#/reglamento"]').first().click(); await p.waitForTimeout(800);
+  console.log('jugador ve reglamento:', /Reglamento vigente/.test(await p.locator('main').innerText()));
+  console.log('ERRORS', JSON.stringify(errs)); await b.close(); })();

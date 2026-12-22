@@ -1,7 +1,8 @@
 // v3.47 Reglamento: descarga del reglamento vigente (enlaces oficiales de la FIVB) y los cambios de 2026, para todos.
 import { h, ic, fmtDate } from '../util.js';
 import { note } from './ui.js';
-import { OFFICIAL, PENDING, LOCAL, CHANGES, ALSO, SOURCES, UPDATED } from '../content/reglamento.js';
+import { OFFICIAL, PENDING, LOCAL, CHANGES, ALSO, SOURCES, UPDATED, ruleLimits, OLD_RULES } from '../content/reglamento.js';
+import { settings } from '../store.js';
 
 const ext = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener' }, text);
 export default function reglamento() {
@@ -13,6 +14,9 @@ export default function reglamento() {
       h('h2', { style: { margin: 0 } }, 'Reglamento vigente'),
       h('p', { class: 'row-sub', style: { margin: 0 } }, `Revisado el ${fmtDate(UPDATED, { day: 'numeric', month: 'long', year: 'numeric' })}.`),
       note(PENDING),
+      // v3.48: qué reglas usa tu liga (Ajustes → Reglas de mi liga)
+      h('p', { style: { margin: 0 } }, h('strong', {}, 'Tu liga: '), ruleLimits(settings().rules).name, '.'),
+      settings().rules === 'anteriores' ? note(`Tu entrenador marcó que tu liga sigue con las reglas anteriores: ${OLD_RULES.join(' ')}`, 'warn') : null,
       h('div', { class: 'rows' }, OFFICIAL.map(dl),
         h('a', { class: 'row', href: './reglamento/cambios-2026.pdf', download: 'Remate-cambios-reglas-FIVB-2026.pdf' },
           h('span', { class: 'lc-ic', style: { flex: '0 0 auto' } }, ic('download', 20)),

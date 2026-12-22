@@ -7,6 +7,8 @@
 //    si ese día todavía no registra su sesión. Los días salen igual que en la app: primero los que no hay entreno.
 //  - 2 faltas seguidas: al jugador que faltó (sin justificar) a los 2 últimos entrenos, una sola vez, de 9 am a 8 pm.
 //  - resumen del lunes: al entrenador, el lunes de 8 am a 12 pm: la semana pasada y lo que viene.
+//  - v3.48 revisión del mes (Remate Fit): el día 1, de 8 am a 8 pm, a quien tiene perfil Fit y aún no se pesa con composición este mes.
+//  - v3.48 reto de la semana: el lunes de 9 am a 12 pm, a los jugadores (los retos que eligió el entrenador o el reto automático).
 //  Las tres se pueden apagar en Ajustes. Body { ping: true } solo contesta la versión (lo usa «Estado de las notificaciones»).
 //  Para no correr SQL nuevo, los avisos nuevos se apuntan en reminders_sent con kind 'sesion' y un id calculado
 //  (SHA-1 de un texto como «gym|jugador|fecha»), que nunca coincide con el id de un entreno real.
@@ -30,7 +32,7 @@ function wallNow(tz: string) {
 const wall = (date: string, time: string) => { const [y, m, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number); return Date.UTC(y, m - 1, d, hh, mm) / 60000; };
 const addDay = (date: string, n: number) => { const t = new Date(`${date}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const hhmm = (t: string) => String(t).slice(0, 5);
-const VERSION = '3.23.1';
+const VERSION = '3.48.0';
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();          // 0 domingo … 6 sábado
 const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 // id estable (formato uuid) para apuntar avisos que no son de un entreno ni de un partido
@@ -153,6 +155,35 @@ Deno.serve(async (req) => {
           `Esta semana: ${n((plan || []).length, 'entreno planeado', 'entrenos planeados')}${(mw || []).length ? ` y ${n(mw!.length, 'partido', 'partidos')} (${mw!.slice(0, 3).map((m: Row) => m.rival).join(', ')})` : ''}.`,
         ];
         due.push({ kind: 'sesion', id: await keyId(`resumen|${g.id}|${now.date}`), title: `${g.name} · tu lunes`, url: '#/hoy', owner: true, body: `${parts.join(' ')} ¡Buena semana!` });
+      }
+
+      // v3.48: revisión del mes de Remate Fit (día 1). Al jugador; si es la ficha del propio entrenador, a él.
+      if (on && st.reminders_mes !== false && now.date.slice(8, 10) === '01' && inWin('08:00', '20:00') && team.length) {
+        const ids = team.map((p: Row) => p.id);
+        const { data: fp } = await admin.from('fit_profiles').select('player_id').in('player_id', ids).then((r) => (r.error ? { data: [] } : r));
+        const fitIds = new Set((fp || []).map((x: Row) => x.player_id));
+        if (fitIds.size) {
+          const { data: bl } = await admin.from('fit_logs').select('player_id, day, data').in('player_id', [...fitIds]).eq('kind', 'body').gte('day', now.date)
+            .then((r) => (r.error ? { data: [] } : r));
+          const hasComp = (l: Row) => Number(l?.data?.kg) > 0 && (Number(l?.data?.ffm) > 0 || Number(l?.data?.grasa) > 0);
+          for (const p of team) {
+            if (!fitIds.has(p.id) || (bl || []).some((l: Row) => l.player_id === p.id && hasComp(l))) continue;
+            const self = st.me_player && st.me_player === p.id;
+            due.push({ kind: 'sesion', id: await keyId(`mes|${p.id}|${now.date.slice(0, 7)}`), title: `${g.name} · Remate Fit`, url: '#/fit',
+              ...(self ? { owner: true } : { only: [p.id] }),
+              body: 'Hoy toca tu revisión del mes: pésate en ayunas con tu báscula, anota peso y grasa (o peso sin grasa) en Remate Fit y tu menú se ajusta solo.' });
+          }
+        }
+      }
+
+      // v3.48: reto de la semana, el lunes de 9 am a 12 pm, a los jugadores.
+      if (on && st.reminders_retos !== false && wd === 1 && inWin('09:00', '12:00') && team.length) {
+        const wk = (Array.isArray(st.weekly_retos) ? st.weekly_retos : []).find((x: Row) => x.week === now.date);
+        const n = Array.isArray(wk?.ids) ? wk.ids.length : 0;
+        if (n || st.auto_reto !== false) {
+          due.push({ kind: 'sesion', id: await keyId(`retos|${g.id}|${now.date}`), title: g.name, url: '#/inicio',
+            body: n ? `Tu entrenador eligió ${n === 1 ? 'el reto' : `${n} retos`} de esta semana. Entra a Remate, haz el tuyo y pide tus XP. 🏐` : 'Ya está tu reto de la semana en Inicio. Hazlo antes del domingo y pide tus XP. 🏐' });
+        }
       }
 
       if (!due.length) continue;

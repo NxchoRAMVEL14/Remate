@@ -48,6 +48,9 @@ export const CHALLENGES = [
   // Retos de teoría: el jugador los pide desde el examen del módulo en Teoría (8 de 10 o más). teo = módulo de js/content/teoria.js.
   { ...C('teo-reglas', 'Teoría: el juego y sus reglas', 'juego', 30, [1, 6],
     'Aprueba el examen del módulo «El juego y sus reglas» en Teoría con 8 de 10 o más.', 'Remate manda el resultado con la solicitud. Si quieres, hazle 2 o 3 preguntas en el entrenamiento.'), teo: 'reglas' },
+  // v3.48: reto de la lección «Lo nuevo de 2026» (7 de 8 o más en su quiz)
+  { ...C('teo-2026', 'Reglas 2026', 'juego', 20, [1, 6],
+    'Saca 7 de 8 o más en el quiz de la lección «Lo nuevo de 2026» en Teoría.', 'Remate manda el resultado con la solicitud. Si quieres, pregúntale cuántos cambios hay por set.'), teo: 'reglas', lesson: 'r-2026' },
   { ...C('teo-tecnica', 'Teoría: fundamentos técnicos', 'juego', 30, [1, 6],
     'Aprueba el examen del módulo «Fundamentos técnicos» en Teoría con 8 de 10 o más.', 'Remate manda el resultado con la solicitud. Si quieres, pídele que te explique un gesto.'), teo: 'tecnica' },
   { ...C('teo-sistemas', 'Teoría: posiciones y sistemas', 'juego', 40, [3, 6],
